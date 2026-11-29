@@ -332,3 +332,59 @@ def test_composite_view_fit_equalizes_tables_within_terminal():
     borders = [line for line in strip_ansi(out).splitlines() if line.startswith("+")]
     assert borders
     assert {len(line) for line in borders} == {60}
+
+
+# Section protocol (views describe themselves to the composite)
+# ==============================
+
+
+def test_section_is_a_named_tuple_and_still_unpacks():
+    from clak.views.composite import Section, normalize_sections
+
+    (section,) = normalize_sections([("users", ListView([{"a": 1}]), {"title": "T"})])
+    name, view, meta = section
+    assert isinstance(section, Section)
+    assert (name, section.name, meta["title"]) == ("users", "users", "T")
+    assert section.view is view
+
+
+def test_subclass_view_participates_without_registration():
+    from clak.views import CompositeView
+
+    class Users(ListView):
+        section_kind = "users"
+
+    out = CompositeView([("users", Users([{"a": 1}])), ("note", RawView("hi"))]).render(
+        format="json", format_scope="all", stdout=False
+    )
+    kinds = [s["kind"] for s in json.loads(out)["sections"]]
+    assert kinds == ["users", "raw"]
+
+
+def test_custom_view_hooks_control_composite_settings():
+    from clak.views import CompositeView
+
+    seen = {}
+
+    class Probe(RawView):
+        section_shared_keys = frozenset({"line_length", "custom"})
+
+        def to_text(self, payload, settings):
+            seen.update(settings)
+            return "x"
+
+    CompositeView([Probe("t")]).render(
+        format="view", line_length=40, custom=1, width="content", stdout=False
+    )
+    assert seen["line_length"] == 40 and seen["custom"] == 1
+    assert "width" not in seen or seen["width"] != "content"
+
+
+def test_composite_line_length_reaches_text_sections():
+    from clak.views import CompositeView
+
+    text = "word " * 40
+    out = CompositeView([RawView(text)]).render(
+        line_length=30, term_width=200, stdout_tty=True, stdout=False
+    )
+    assert max(len(line) for line in out.splitlines()) <= 30

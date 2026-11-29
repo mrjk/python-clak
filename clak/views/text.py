@@ -167,8 +167,16 @@ def _rst_doctree_to_text(node) -> str:
     return walk(node)
 
 
-class PprintView(ClakView):
+class _TextSectionMixin:
+    """Composite protocol of text views: they also take ``line_length``."""
+
+    section_shared_keys = ClakView.section_shared_keys | {"line_length"}
+
+
+class PprintView(_TextSectionMixin, ClakView):
     "Render any payload with pprint"
+
+    section_kind = "pprint"
 
     settings_class = TextSettings
 
@@ -176,8 +184,10 @@ class PprintView(ClakView):
         return pformat_truncated(payload, **settings)
 
 
-class RawView(ClakView):
+class RawView(_TextSectionMixin, ClakView):
     "Render payload as plain text"
+
+    section_kind = "raw"
 
     settings_class = TextSettings
 
@@ -185,7 +195,7 @@ class RawView(ClakView):
         return _wrap_text(_as_text(payload), **settings)
 
 
-class _MarkupView(ClakView):
+class _MarkupView(_TextSectionMixin, ClakView):
     """Markup source rendered for the terminal, or raw with ``format=raw``."""
 
     settings_class = MarkupSettings
@@ -210,6 +220,7 @@ class MarkdownView(_MarkupView):
     "Render markdown text (or raw source with format=raw)"
 
     settings_class = MarkdownSettings
+    section_kind = "markdown"
     instance_settings = ("theme",)
 
     def render_markup(self, text, settings):
@@ -220,6 +231,8 @@ class MarkdownView(_MarkupView):
 
 class RstView(_MarkupView):
     "Render reStructuredText (or raw source with format=raw)"
+
+    section_kind = "rst"
 
     def render_markup(self, text, settings):
         return render_rst_text(text, **settings)

@@ -88,6 +88,43 @@ class TableView(ClakView):
     "Table view base: shared settings for Show and List"
 
     settings_class = TableSettings
+    kind = None  # "list" or "one"
+    tabular = True
+    # Forwarded to every table section / to the primary section only.
+    section_all_keys = frozenset({"yaml_cells"})
+    section_primary_keys = frozenset(
+        {"columns", "sort_columns", "sort_mode", "add_index"}
+    )
+    column_scan = DEFAULT_COLUMN_SCAN
+
+    def section_settings(self, settings, *, primary, fmt=None):
+        child = super().section_settings(settings, primary=primary, fmt=fmt)
+        for key in self.section_all_keys & settings.keys():
+            child[key] = settings[key]
+        if primary:
+            for key in self.section_primary_keys & settings.keys():
+                value = settings[key]
+                # A show table needs a bool; the composite default is None.
+                if (
+                    key == "add_index"
+                    and self.kind == "one"
+                    and not isinstance(value, bool)
+                ):
+                    continue
+                child[key] = value
+        return child
+
+    def section_export(self, settings, *, primary):
+        columns = settings.get("columns") if primary else None
+        if columns is None:
+            return self.payload
+        if self.kind == "list":
+            return _project_list_columns(self.payload, columns, self.column_scan)
+        return _project_item_columns(self.payload, columns)
+
+    def section_csv(self, settings, *, primary):
+        child = self.section_settings(settings, primary=primary, fmt="csv")
+        return self.render(stdout=False, **child).rstrip("\n")
 
 
 class ShowView(TableView):
@@ -95,6 +132,7 @@ class ShowView(TableView):
 
     settings_class = ShowSettings
     kind = "one"
+    section_kind = "show"
 
     def to_text(self, payload, settings):
         fmt = settings.pop("format", None) or "view"
@@ -111,7 +149,8 @@ class ListView(TableView):
 
     settings_class = ListSettings
     kind = "list"
-    column_scan = DEFAULT_COLUMN_SCAN
+    section_kind = "list"
+    section_primary_keys = TableView.section_primary_keys | {"expand_keys"}
 
     def to_text(self, payload, settings):
         fmt = settings.pop("format", None) or "view"

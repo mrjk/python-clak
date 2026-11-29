@@ -82,6 +82,34 @@ class ClakView:
         """Build the output text (*settings* is a fresh dict, safe to pop)."""
         raise NotImplementedError(f"{type(self).__name__} must implement to_text()")
 
+    # CompositeView protocol
+    # ==============================
+    # A view tells a CompositeView what it is and which settings it takes, so
+    # the composite never inspects concrete classes.
+
+    section_kind = "view"  # name used in envelope exports
+    tabular = False  # tables share one outer width in a composite
+    section_shared_keys = frozenset(
+        {"width", "wrap", "wrap_min", "term_width", "stdout_tty"}
+    )
+
+    def section_settings(self, settings, *, primary: bool, fmt=None) -> dict:
+        """Render kwargs for this view as a composite section."""
+        child = {
+            key: settings[key] for key in self.section_shared_keys if key in settings
+        }
+        if fmt is not None:
+            child["format"] = fmt
+        return child
+
+    def section_export(self, settings, *, primary: bool):
+        """Data of this section in a structured (envelope) export."""
+        return self.payload
+
+    def section_csv(self, settings, *, primary: bool) -> str:
+        """Text of this section in a csv envelope."""
+        return "" if self.payload is None else str(self.payload)
+
     @staticmethod
     def merge_settings(existing=None, cli_settings=None):
         """Merge CLI view settings over existing view settings.

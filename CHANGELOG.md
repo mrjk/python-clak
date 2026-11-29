@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Fixed
+
+- `CompositeView`: `--line-length` / `view_line_length` now reach the text,
+  pprint, markdown and rst sections (documented, but it was dropped).
+
 ### Added
 
 - Views: `Dataset` (`clak.views.dataset`) is the validated `(columns, rows)`
@@ -14,6 +19,11 @@
   formatter (`view`/`table`, `json`, `yaml`, `csv`); add more with
   `register_formatter()`. `ListView.column_scan` now applies to every format,
   tables included: ragged rows show all columns (`-` for absent cells).
+- Views: `CompositeView` no longer inspects concrete classes. A view
+  describes itself with `section_kind`, `tabular`, `section_shared_keys`,
+  `section_settings()`, `section_export()` and `section_csv()`, so subclasses
+  and custom views work as sections unchanged. Sections are `Section`
+  named tuples (still unpackable).
 - Views: typed settings (`clak.views.settings`, one dataclass per view family)
   validate and normalize settings in `render()`; `settings_default` is derived
   from `ClakView.settings_class` (a hand-written `settings_default` still

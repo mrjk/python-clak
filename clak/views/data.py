@@ -92,6 +92,7 @@ class DataView(ClakView):
     """Render any payload as structured JSON or YAML."""
 
     settings_class = DataSettings
+    section_kind = "data"
     instance_settings = ("theme",)
 
     def to_text(self, payload, settings):
