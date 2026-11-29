@@ -27,8 +27,12 @@ def _build_regex_rules() -> list:
         # matches "<object at 0xHEXPATTERN>"
         (r"<([^>]+) at 0x[0-9a-fA-F]+>", r"<\1>"),
         # Checkout root: first path segment containing "clak" below at least one parent (lazy, so
-        # the inner ``clak/`` package dir is preserved). Idempotent.
-        (r"""(?:/[^/\s"']+)+?/[^/\s"']*clak[^/\s"']*""", r"/app/python-clak"),
+        # the inner ``clak/`` package dir is preserved). A repeated ``/python-clak`` segment
+        # (GitHub Actions: ``work/python-clak/python-clak``) is swallowed. Idempotent.
+        (
+            r"""(?:/[^/\s"']+)+?/[^/\s"']*clak[^/\s"']*(?:/python-clak(?=[/\s"']|$))*""",
+            r"/app/python-clak",
+        ),
         # Home overrides
         (r"/home/[^/]+/", r"/home/user/"),  # any home dir
         # Match eceptions lines
