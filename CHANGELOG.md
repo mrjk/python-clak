@@ -4,6 +4,8 @@
 
 ### Fixed
 
+- Ctrl+C (`KeyboardInterrupt`) no longer prints a stack trace: it exits with
+  code 130 through `clean_terminate()`; `EOFError` exits cleanly with code 1.
 - `CompositeView`: `--line-length` / `view_line_length` now reach the text,
   pprint, markdown and rst sections (documented, but it was dropped).
 

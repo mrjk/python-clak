@@ -91,6 +91,8 @@ class Dispatcher:
                 format_argument_error(err),
                 parser=getattr(err, "clak_parser", None),
             )
+        except KeyboardInterrupt as err:
+            error = err
 
         if not error:
             if not isinstance(args, dict):
@@ -119,12 +121,9 @@ class Dispatcher:
 
                 return data
 
-            except Exception as err:
+            except (Exception, KeyboardInterrupt) as err:
+                # KeyboardInterrupt is handled by clean_terminate (rc 130)
                 error = err
-            except KeyboardInterrupt as err:
-                if trace is True:
-                    logger.error("".join(traceback.format_exception(err)))
-                raise
 
         if trace is True:
             logger.error("".join(traceback.format_exception(error)))

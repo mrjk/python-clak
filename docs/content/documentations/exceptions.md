@@ -33,11 +33,14 @@ flowchart TD
 | 2 | `Meta.exception_handlers` | Third-party libs (YAML, shell, config backend, …) |
 | 3 | Built-in | `ClakParseError`, `ClakUserError`, `ClakAppError`, … |
 | 4 | Built-in | `FileNotFoundError`, `PermissionError`, … |
-| 5 | Fallback | Uncaught bug — traceback + report to developer |
+| 5 | Built-in | Ctrl+C (`KeyboardInterrupt`, exit 130), `EOFError` (exit 1) |
+| 6 | Fallback | Uncaught bug — traceback + report to developer |
 
 You do **not** wrap each command in try/except. Raise in `cli_run`; Clak
 terminates consistently. `BrokenPipeError` from `| head` / `| tail` exits
 quietly with code 1 (no traceback, no "Exception ignored" flush noise).
+Ctrl+C prints `Interrupted` and exits with code 130, without a traceback
+(`--trace` still logs it). Override it with `Meta.exception_handlers`.
 
 ## Organize app exceptions (Paasify style)
 

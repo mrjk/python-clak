@@ -584,6 +584,52 @@ def test_broken_pipe_during_view_render(caplog, monkeypatch):
     assert "report to the developer" not in caplog.text
 
 
+def test_keyboard_interrupt_exits_130(capsys):
+    """Ctrl+C exits cleanly with code 130 and no traceback."""
+
+    def run_cmd(**_):
+        raise KeyboardInterrupt
+
+    parser = ParserNode()
+    parser.cli_run = run_cmd
+
+    with pytest.raises(SystemExit) as exc:
+        parser.dispatch([])
+    assert exc.value.code == 130
+    err = capsys.readouterr().err
+    assert "Interrupted" in err
+    assert "Traceback" not in err
+
+
+def test_keyboard_interrupt_user_handler_overrides():
+    """A user exception handler takes precedence over the default Ctrl+C exit."""
+
+    def run_cmd(**_):
+        raise KeyboardInterrupt
+
+    parser = ParserNode()
+    parser.cli_run = run_cmd
+
+    with pytest.raises(SystemExit) as exc:
+        parser.clean_terminate(KeyboardInterrupt(), [(KeyboardInterrupt, lambda n, e: 77)])
+    assert exc.value.code == 77
+
+
+def test_eof_error_exits_1(capsys):
+    """EOFError exits with code 1 and a short message."""
+
+    def run_cmd(**_):
+        raise EOFError
+
+    parser = ParserNode()
+    parser.cli_run = run_cmd
+
+    with pytest.raises(SystemExit) as exc:
+        parser.dispatch([])
+    assert exc.value.code == 1
+    assert "end of input" in capsys.readouterr().err
+
+
 # Utility Function Tests
 def test_first_doc_line():
     """Test first_doc_line function."""

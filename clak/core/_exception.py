@@ -66,8 +66,9 @@ def clean_terminate(node, err, known_exceptions=None):
     1. ``Meta.known_exceptions`` on the root parser (class or ``(class, handler)``)
     2. ``Meta.exception_handlers`` (third-party libs: YAML, shell, ...)
     3. Clak parse errors (usage first), user errors, other Clak errors
-    4. Broken pipe (``| head`` / ``| tail``) - quiet exit
-    5. Common OS errors
+    4. Ctrl+C (``KeyboardInterrupt``, rc 130) and ``EOFError`` (rc 1)
+    5. Broken pipe (``| head`` / ``| tail``) - quiet exit
+    6. Common OS errors
 
     If nothing matches, ``dispatch()`` reports an unexpected bug.
     """
@@ -97,6 +98,15 @@ def clean_terminate(node, err, known_exceptions=None):
                 err.message or err.__doc__,
             )
         sys.exit(err.rc)
+
+    if isinstance(err, KeyboardInterrupt):
+        # Ctrl+C: shell convention is 128 + SIGINT
+        print("\nInterrupted", file=sys.stderr)
+        sys.exit(130)
+
+    if isinstance(err, EOFError):
+        print("Unexpected end of input", file=sys.stderr)
+        sys.exit(1)
 
     if isinstance(err, BrokenPipeError):
         _exit_broken_pipe()
