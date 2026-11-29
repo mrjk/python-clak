@@ -611,7 +611,9 @@ def test_keyboard_interrupt_user_handler_overrides():
     parser.cli_run = run_cmd
 
     with pytest.raises(SystemExit) as exc:
-        parser.clean_terminate(KeyboardInterrupt(), [(KeyboardInterrupt, lambda n, e: 77)])
+        parser.clean_terminate(
+            KeyboardInterrupt(), [(KeyboardInterrupt, lambda n, e: 77)]
+        )
     assert exc.value.code == 77
 
 
