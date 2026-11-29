@@ -13,20 +13,20 @@ import socket
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FuturesTimeout
 from functools import cached_property
-from typing import Callable, TypeVar
+from typing import Any, Callable, TypeVar
 
 logger = logging.getLogger("clak.facts")
 
 DEFAULT_FACTS_TIMEOUT = 30.0
-_UNSET = object()
+_UNSET: Any = object()
 T = TypeVar("T")
 
 try:
     import grp
     import pwd
 except ImportError:  # pragma: no cover - non-Unix
-    pwd = None  # type: ignore
-    grp = None  # type: ignore
+    pwd = None
+    grp = None
 
 
 def parse_facts_timeout(raw: str | None = _UNSET) -> float | None:

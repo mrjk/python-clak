@@ -33,8 +33,8 @@ _REQUIRED = object()  # "no default given": raise instead of returning one
 class Node:
     "A named node in a parent/children tree with Meta settings lookup"
 
-    name: str = None
-    parent: "Node" = None
+    name: str | None = None
+    parent: "Node | None" = None
 
     class Meta:
         """Class-level configuration overrides (empty container)."""

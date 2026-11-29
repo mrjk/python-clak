@@ -192,11 +192,11 @@ class ParserNode(Node):
     def __init__(
         self,
         add_help: bool = True,
-        parent: "ParserNode" = None,
-        name: str = None,
-        key: str = None,
-        parser: argparse.ArgumentParser = None,
-        proc_name: str = None,
+        parent: "ParserNode | None" = None,
+        name: str | None = None,
+        key: str | None = None,
+        parser: argparse.ArgumentParser | None = None,
+        proc_name: str | None = None,
     ):
         """Initialize the parser.
 
@@ -453,7 +453,7 @@ class ParserNode(Node):
         """Hook to adjust an argument before attach (view mixins override)."""
         return arg
 
-    def add_arguments(self, arguments: dict = None):
+    def add_arguments(self, arguments: dict | None = None):
         """Initialize all argument options defined for this parser.
 
         This method:
@@ -582,7 +582,7 @@ class ParserNode(Node):
     # Subcommand management
     # ========================
 
-    def add_subcommands(self, subcommands: dict = None):
+    def add_subcommands(self, subcommands: dict | None = None):
         """Initialize all subcommands defined for this parser.
 
         This method:

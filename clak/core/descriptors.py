@@ -104,7 +104,7 @@ class ArgParseItem(_Fn):
         _destination (str): The destination name for the argument value
     """
 
-    _destination: str = None
+    _destination: str | None = None
 
     @property
     def destination(self) -> str | None:
