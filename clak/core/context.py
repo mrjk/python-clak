@@ -1,5 +1,6 @@
 """Typed execution context passed to hooks, ``cli_group``, and ``cli_run``."""
 
+from dataclasses import dataclass, field
 from typing import Any
 
 from clak.common import ObjectNamespace
@@ -9,6 +10,7 @@ class CliArgs(ObjectNamespace):
     """Parsed CLI destinations attached as ``ctx.args``."""
 
 
+@dataclass(kw_only=True, eq=False, repr=False)
 class ClakContext(ObjectNamespace):
     """Per-dispatch CLI context.
 
@@ -18,46 +20,35 @@ class ClakContext(ObjectNamespace):
     space; both are plain dicts. ``cli_group`` receives ``**ctx.as_kwargs()``.
     """
 
-    def __init__(
-        self,
-        *,
-        registry: dict,
-        name: str,
-        app_name: str,
-        app_proc_name: Any,
-        cli_self: Any,
-        cli_root: Any,
-        cli_depth: int,
-        cli_commands: list,
-        args: CliArgs,
-        runtime: Any,
-        settings: Any = None,
-        data: dict | None = None,
-        plugins: dict | None = None,
-    ):
-        super().__init__(
-            registry=registry,
-            name=name,
-            app_name=app_name,
-            app_proc_name=app_proc_name,
-            cli_self=cli_self,
-            cli_root=cli_root,
-            cli_depth=cli_depth,
-            cli_commands=cli_commands,
-            args=args,
-            runtime=runtime,
-            settings=settings,
-            data={} if data is None else dict(data),
-            plugins={} if plugins is None else dict(plugins),
-            cli_first=True,
-            cli_state=None,
-            cli_parent=None,
-            cli_parents=[],
-            cli_children={},
-            cli_last=False,
-            cli_hooks={},
-            cli_index=0,
-        )
+    # Each field is declared once; ``__dict__`` keys (and thus ``as_kwargs``)
+    # are exactly these names plus lazily cached ``facts``.
+    registry: dict
+    name: str
+    app_name: str
+    app_proc_name: Any
+    cli_self: Any
+    cli_root: Any
+    cli_depth: int
+    cli_commands: list
+    args: CliArgs
+    runtime: Any
+    settings: Any = None
+    data: dict = field(default_factory=dict)
+    plugins: dict = field(default_factory=dict)
+    # Walk state, mutated by ``cli_execute`` while visiting the hierarchy.
+    cli_first: bool = True
+    cli_state: Any = None
+    cli_parent: Any = None
+    cli_parents: list = field(default_factory=list)
+    cli_children: dict = field(default_factory=dict)
+    cli_last: bool = False
+    cli_hooks: dict = field(default_factory=dict)
+    cli_index: int = 0
+
+    def __post_init__(self):
+        # Copy so callers' dicts are never shared with the context.
+        self.data = {} if self.data is None else dict(self.data)
+        self.plugins = {} if self.plugins is None else dict(self.plugins)
 
     @property
     def facts(self):

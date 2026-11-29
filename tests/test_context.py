@@ -77,3 +77,55 @@ def test_cli_group_receives_unpacked_context_kwargs():
     assert seen["ctx"] is app.ctx
     assert seen["cli_root"] is app
     assert seen["runtime"] is seen["ctx"].runtime
+
+
+def _make_ctx(**over):
+    base = dict(
+        registry={},
+        name="n",
+        app_name="a",
+        app_proc_name=None,
+        cli_self=None,
+        cli_root=None,
+        cli_depth=1,
+        cli_commands=[],
+        args=CliArgs(),
+        runtime=None,
+    )
+    base.update(over)
+    return ClakContext(**base)
+
+
+def test_ctx_constructor_defaults_and_unshared_state():
+    ctx_a, ctx_b = _make_ctx(), _make_ctx()
+    assert ctx_a.cli_first is True
+    assert ctx_a.cli_last is False
+    assert ctx_a.cli_index == 0
+    assert ctx_a.cli_state is None and ctx_a.cli_parent is None
+    ctx_a.cli_parents.append("x")
+    ctx_a.cli_hooks["h"] = 1
+    assert ctx_b.cli_parents == [] and ctx_b.cli_hooks == {}
+    # Same keys as before the dataclass conversion.
+    assert set(ctx_a.as_kwargs()) >= {"registry", "args", "cli_index", "plugins"}
+    assert ctx_a.unknown_attr is None
+
+
+def test_ctx_copies_data_and_plugins():
+    data, plugins = {"k": 1}, {"p": 2}
+    ctx = _make_ctx(data=data, plugins=plugins)
+    assert ctx.data == data and ctx.data is not data
+    assert ctx.plugins == plugins and ctx.plugins is not plugins
+
+
+def test_ctx_argument_name_is_reserved():
+    class App(Parser):
+        ctx = Argument(default="x")
+
+        def cli_run(self, ctx, **_):
+            return None
+
+    with pytest.raises(SystemExit):
+        App(parse=False).dispatch([])
+    with pytest.raises(TypeError, match="reserved"):
+        app = App(parse=False)
+        app.cli_execute({"ctx": "x"})

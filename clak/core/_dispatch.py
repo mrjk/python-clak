@@ -244,6 +244,11 @@ class Dispatcher:
                 logger.info(
                     "Run function execute: %d:%s.%s", idx, walk_node, fn_exec_name
                 )
+                if "ctx" in ctx.args.__dict__:
+                    raise TypeError(
+                        "Argument name 'ctx' is reserved for the execution "
+                        f"context; rename it in {walk_node}"
+                    )
                 ret = run_fn(ctx=ctx, **ctx.args.__dict__)
 
             ctx.cli_first = False
