@@ -89,3 +89,73 @@ def test_invariants():
 def test_view_data_error_is_value_error():
     with pytest.raises(ValueError):
         Dataset.from_payload("nope")
+
+
+# Transforms
+# ==============================
+
+ROWS = [
+    {"name": "bob", "role": "dev", "age": 30},
+    {"name": "ada", "role": "admin", "age": 40},
+]
+
+
+def test_to_payload_roundtrip_shapes():
+    for payload in (
+        ROWS,
+        {"x": {"a": 1}, "y": {"a": 2}},
+        [[1, 2], [3, 4]],
+        {"x": 1, "y": 2},
+    ):
+        assert Dataset.from_payload(payload).to_payload() == payload
+    assert Dataset.from_payload({"a": 1}, "one").to_payload() == {"a": 1}
+    assert Dataset.from_payload(["x", "y"], "one").to_payload() == ["x", "y"]
+
+
+def test_select_names_and_indexes():
+    ds = Dataset.from_payload(ROWS)
+    assert ds.select(["age", "name"]).to_payload() == [
+        {"age": 30, "name": "bob"},
+        {"age": 40, "name": "ada"},
+    ]
+    assert ds.select([-1]).columns == ("age",)
+    assert ds.select(None) is ds
+    with pytest.raises(KeyError):
+        ds.select(["nope"])
+    assert ds.select(["nope"], strict_names=False).to_payload() == [{}, {}]
+
+
+def test_sort_default_explicit_and_keeps_index():
+    ds = Dataset.from_payload({"k1": ROWS[0], "k2": ROWS[1]})
+    assert list(ds.sort().to_payload()) == ["k2", "k1"]  # default: 1st column
+    assert list(ds.sort(["age"], "desc").to_payload()) == ["k2", "k1"]
+    assert list(ds.sort([]).to_payload()) == ["k1", "k2"]  # [] keeps order
+
+
+def test_sort_fields_for_one():
+    ds = Dataset.from_payload({"b": 2, "a": 1}, "one")
+    assert list(ds.sort_fields().to_payload()) == ["a", "b"]
+    assert list(ds.sort_fields([2], "desc").to_payload()) == ["b", "a"]
+
+
+def test_column_scan_union_vs_first():
+    payload = [{"a": 1}, {"a": 2, "b": 3}]
+    assert Dataset.from_payload(payload).columns == ("a", "b")
+    first = Dataset.from_payload(payload, column_scan="first")
+    assert first.columns == ("a",)
+    assert first.to_payload() == [{"a": 1}, {"a": 2}]
+    seq = Dataset.from_payload([[1], [2, 3]], column_scan="first")
+    assert seq.to_payload() == [[1], [2]]
+    with pytest.raises(ViewDataError, match="column_scan"):
+        Dataset.from_payload(payload, column_scan="nope")
+
+
+def test_list_view_column_scan_knob(capsys):
+    from clak.views import ListView
+
+    class Legacy(ListView):
+        column_scan = "first"
+
+    payload = [{"a": 1}, {"a": 2, "b": 3}]
+    assert "b" in ListView(payload).render(format="json", stdout=False)
+    assert "b" not in Legacy(payload).render(format="json", stdout=False)
