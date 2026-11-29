@@ -305,7 +305,16 @@ class Argument(ArgParseItem):
         help_args = getattr(config, "help_args", None)
         if help_args is not None:
             help_args.append(
-                HelpArg.from_action(action, group=help_group_title, advanced=advanced)
+                HelpArg.from_action(
+                    action,
+                    group=help_group_title,
+                    advanced=advanced,
+                    exclusive=(
+                        None
+                        if exclusive_key is None
+                        else (help_group_title, exclusive_key)
+                    ),
+                )
             )
         return action
 

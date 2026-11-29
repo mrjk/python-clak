@@ -8,6 +8,7 @@ whether Rich is importable; otherwise the plain layout is printed.
 
 from __future__ import annotations
 
+import re
 import sys
 import textwrap
 from argparse import OPTIONAL, SUPPRESS, ZERO_OR_MORE, RawDescriptionHelpFormatter
@@ -85,9 +86,10 @@ class HelpArg:
     group: str | None = None
     suppress: bool = False
     advanced: bool = False  # collapsed in short --help (help_level="advanced")
+    exclusive: Any = None  # mutually exclusive set key (usage ``[a | b]``)
 
     @classmethod
-    def from_action(cls, action, group=None, advanced=False) -> HelpArg:
+    def from_action(cls, action, group=None, advanced=False, exclusive=None) -> HelpArg:
         """Build a HelpArg from an argparse Action."""
         help_msg = action.help
         suppress = help_msg == SUPPRESS
@@ -103,6 +105,7 @@ class HelpArg:
             group=group,
             suppress=suppress,
             advanced=advanced,
+            exclusive=exclusive,
         )
 
     def is_positional(self) -> bool:
@@ -244,9 +247,7 @@ class HelpRenderer:
         widths = _help_widths(max((len(label) for label in labels), default=0))
 
         doc = HelpDocument()
-        usage = parser.format_usage()
-        if hidden_items and parser.usage is None:
-            usage = _short_usage(parser.prog, visible, hidden_items)
+        usage = usage_text(node, visible, hidden_items)
         for raw in usage.rstrip("\n").splitlines() or [""]:
             if raw.startswith("usage:"):
                 doc.add(("group", "usage:"), ("plain", raw[len("usage:") :]))
@@ -364,41 +365,147 @@ def _more_help_rows(hidden_items, collapsed_titles, all_flag) -> list:
     return rows
 
 
-def _usage_token(item: HelpArg) -> str:
-    opts = list(item.option_strings)
-    if not opts:
-        return _format_args(item)
-    if len(opts) > 1 and any(o.startswith("--no-") for o in opts):
-        return "[" + " | ".join(opts) + "]"
-    if item.nargs == 0:
-        return f"[{opts[0]}]"
-    return f"[{opts[0]} {_format_args(item)}]"
+_USAGE_TOKEN = re.compile(r"\(.*?\)+(?=\s|$)|\[.*?\]+(?=\s|$)|\S+")
 
 
-def _short_usage(prog: str, visible, hidden_items) -> str:
-    """Usage with domain options only, plus one placeholder per hidden group."""
+def _usage_width() -> int:
+    width, _height = terminal_size()
+    return max(width - 2, 11)
+
+
+def _usage_args(item: HelpArg) -> str:
+    """Metavar part of a usage token (argparse >= 3.9 wording)."""
+    metavar = item.metavar
+    if metavar is None:
+        if item.choices:
+            metavar = "{" + ",".join(str(choice) for choice in item.choices) + "}"
+        else:
+            metavar = (item.dest or "").upper()
+            if not item.option_strings:
+                metavar = item.dest or ""
+            elif item.option_strings:
+                metavar = item.dest.upper()
+    parts = list(metavar) if isinstance(metavar, tuple) else None
+    one = str(metavar) if parts is None else str(parts[0])
+    nargs = item.nargs
+    if nargs == OPTIONAL:
+        return f"[{one}]"
+    if nargs in (ZERO_OR_MORE, "*"):
+        return f"[{one} ...]"
+    if nargs == "+":
+        return f"{one} [{one} ...]"
+    if nargs == "...":
+        return "..."
+    if isinstance(nargs, int) and nargs > 1:
+        if parts is not None:
+            return " ".join(str(p) for p in parts)
+        return " ".join([one] * nargs)
+    return one
+
+
+def _usage_part(item: HelpArg) -> str:
+    """One argparse-style usage token for an argument."""
+    if not item.option_strings:
+        return _usage_args(item)
+    flag = item.option_strings[0]
+    if item.nargs == 0 and len(item.option_strings) == 2:
+        pair = item.option_strings  # BooleanOptionalAction: --x / --no-x
+        if flag.startswith("--") and pair[1] == "--no-" + flag[2:]:
+            return f"[{flag} | {pair[1]}]"
+    text = flag if item.nargs == 0 else f"{flag} {_usage_args(item)}"
+    return text if item.required else f"[{text}]"
+
+
+def _usage_parts(items) -> list:
+    """Tokens for ``items``; mutually exclusive neighbours become ``[a | b]``."""
+    parts: list = []
+    done: set = set()
+    for item in items:
+        if item.exclusive is None:
+            parts.append(_usage_part(item))
+        elif item.exclusive not in done:
+            done.add(item.exclusive)
+            members = [i for i in items if i.exclusive == item.exclusive]
+            if len(members) == 1:
+                parts.append(_usage_part(item))
+                continue
+            inner = " | ".join(
+                _usage_part(m).removeprefix("[").removesuffix("]") for m in members
+            )
+            parts.append(f"[{inner}]")
+    return parts
+
+
+def _wrap_usage(prog: str, opt_parts: list, pos_parts: list) -> str:
+    """argparse-compatible wrapping of the usage tokens (after ``usage: ``)."""
+    prefix = "usage: "
+    text_width = _usage_width()
+    flat = " ".join([prog, *opt_parts, *pos_parts])
+    if len(prefix) + len(flat) <= text_width:
+        return flat
+    # Wrap on argparse's tokens: "[A [A ...]]" stays whole, "NAME ..." splits.
+    opt_parts = _USAGE_TOKEN.findall(" ".join(opt_parts))
+    pos_parts = _USAGE_TOKEN.findall(" ".join(pos_parts))
+
+    def get_lines(parts, indent, lead=None):
+        lines, line = [], []
+        line_len = len(lead) - 1 if lead is not None else len(indent) - 1
+        for part in parts:
+            if line_len + 1 + len(part) > text_width and line:
+                lines.append(indent + " ".join(line))
+                line, line_len = [], len(indent) - 1
+            line.append(part)
+            line_len += len(part) + 1
+        if line:
+            lines.append(indent + " ".join(line))
+        if lead is not None and lines:
+            lines[0] = lines[0][len(indent) :]
+        return lines
+
+    if len(prefix) + len(prog) <= 0.75 * text_width:
+        indent = " " * (len(prefix) + len(prog) + 1)
+        if opt_parts:
+            lines = get_lines([prog, *opt_parts], indent, prefix)
+            lines.extend(get_lines(pos_parts, indent))
+        elif pos_parts:
+            lines = get_lines([prog, *pos_parts], indent, prefix)
+        else:
+            lines = [prog]
+    else:
+        indent = " " * len(prefix)
+        lines = get_lines(opt_parts + pos_parts, indent)
+        if len(lines) > 1:
+            lines = get_lines(opt_parts, indent) + get_lines(pos_parts, indent)
+        lines = [prog, *lines]
+    return "\n".join(lines)
+
+
+def usage_text(node, visible=None, hidden_items=()) -> str:
+    """``usage:`` block owned by Clak (no argparse formatter involved).
+
+    ``visible`` defaults to the node's visible arguments; ``hidden_items``
+    adds one ``[GROUP]`` placeholder per collapsed group (short --help).
+    """
+    parser = node.parser
+    if parser.usage is not None:
+        return f"usage: {parser.usage % {'prog': parser.prog}}\n"
+    if visible is None:
+        visible = [
+            i
+            for i in _help_flag_args(parser) + list(node.help_args)
+            if not i.is_hidden()
+        ]
     flags = [i for i in visible if i.option_strings]
     positionals = [i for i in visible if not i.option_strings]
-    groups = []
+    opt_parts = _usage_parts(flags)
     for item in hidden_items:
         label = f"[{(item.group or 'advanced').upper()}]"
-        if label not in groups:
-            groups.append(label)
-    tokens = (
-        [_usage_token(i) for i in flags]
-        + groups
-        + [_usage_token(i) for i in positionals]
-    )
-    prefix = f"usage: {prog} "
-    lines = textwrap.wrap(
-        " ".join(tokens),
-        width=_help_width(),
-        initial_indent=prefix,
-        subsequent_indent=" " * len(prefix),
-        break_long_words=False,
-        break_on_hyphens=False,
-    )
-    return "\n".join(lines) + "\n"
+        if label not in opt_parts:
+            opt_parts.append(label)
+    pos_parts = _usage_parts(positionals)
+    if node.children:
+        pos_parts.append("{" + ",".join(node.children) + "} ...")
+    return "usage: " + _wrap_usage(parser.prog, opt_parts, pos_parts) + "\n"
 
 
 def _help_flag_args(parser) -> list:
