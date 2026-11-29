@@ -4,6 +4,15 @@
 
 ### Added
 
+- Views: `Dataset` (`clak.views.dataset`) is the validated `(columns, rows)`
+  contract (`kind` list/one, `select`, `sort`, `to_payload`); `cli_run` may
+  return a cliff-style `(columns, rows)` tuple. Payload errors raise
+  `ViewDataError` (a `ValueError`). `ListView.column_scan` (`union` default,
+  `first` = legacy first-row columns) is a developer knob.
+- Views: typed settings (`clak.views.settings`, one dataclass per view family)
+  validate and normalize settings in `render()`; `settings_default` is derived
+  from `ClakView.settings_class` (a hand-written `settings_default` still
+  wins), and the CLI `ViewOption`s are built from the same field metadata.
 - `Meta.help_color` (`True`/`False`, inherited) toggles colored `--help`.
   `Meta.help_formatter = RecursiveHelpFormatter` keeps working as a legacy
   alias; those classes are now plain markers (no longer argparse

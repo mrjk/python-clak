@@ -7,10 +7,9 @@ from clak.common import resolve_bool_option
 from clak.exception import ClakUserError
 from clak.runtime.rich_style import make_rich_console, syntax_kwargs
 from clak.runtime.settings import colors_enabled, resolve_color_backend
-from clak.views.base import ClakView
+from clak.views.base import DATA_FORMATS, ClakView
 from clak.views.serialize import dump_json, dump_yaml, require_yaml
-
-DATA_FORMATS = frozenset({"json", "yaml"})
+from clak.views.settings import DataSettings
 
 
 def resolve_data_format(fmt=None) -> str:
@@ -92,14 +91,7 @@ def colorize_data_text(
 class DataView(ClakView):
     """Render any payload as structured JSON or YAML."""
 
-    settings_default = {
-        "format": None,
-        "compact": False,
-        "color": None,
-        "anchors": True,
-        "theme": None,
-    }
-
+    settings_class = DataSettings
     instance_settings = ("theme",)
 
     def to_text(self, payload, settings):

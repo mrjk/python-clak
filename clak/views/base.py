@@ -23,6 +23,7 @@ DEFAULT_LINE_LENGTH = 120
 LINE_LENGTH_KEYWORDS = frozenset({"terminal", "nowrap"})
 WRAP_MODES = frozenset({"last", "all", "first"})
 DEFAULT_WRAP_MODE = "last"
+DATA_FORMATS = frozenset({"json", "yaml"})
 FORMAT_SCOPES = frozenset({"first", "all"})
 DEFAULT_FORMAT_SCOPE = "first"
 
@@ -41,10 +42,23 @@ class ClakView:
     (``settings_default`` < constructor kwargs < render kwargs), prints the
     text unless ``stdout=False``, and returns it. Keys listed in
     ``instance_settings`` keep a non-empty constructor value over render kwargs.
+
+    A subclass sets ``settings_class`` (a :class:`~clak.views.settings.ViewSettings`
+    dataclass): ``settings_default`` is then derived from it (unless declared)
+    and the merged settings are validated/normalized before ``to_text``.
     """
 
+    settings_class = None
     settings_default = {}
     instance_settings = ()
+
+    def __init_subclass__(cls, **kwargs):
+        super().__init_subclass__(**kwargs)
+        if (
+            cls.__dict__.get("settings_class")
+            and "settings_default" not in cls.__dict__
+        ):
+            cls.settings_default = cls.settings_class.defaults()
 
     def __init__(self, payload=None, **kwargs):
         self.settings = kwargs or {}
@@ -57,6 +71,8 @@ class ClakView:
         for key in self.instance_settings:
             if self.settings.get(key):
                 merged[key] = self.settings[key]
+        if self.settings_class is not None:
+            merged = self.settings_class.from_mapping(merged).as_dict()
         rendered = self.to_text(payload, merged)
         if stdout:
             print(rendered)

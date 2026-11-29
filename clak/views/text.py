@@ -12,12 +12,12 @@ from clak.runtime.rich_style import (
 )
 from clak.runtime.settings import resolve_color_backend
 from clak.views.base import (
-    DEFAULT_LINE_LENGTH,
     TEXT_FORMATS,
     ClakView,
     pformat_truncated,
     resolve_line_length,
 )
+from clak.views.settings import MarkdownSettings, MarkupSettings, TextSettings
 
 
 def _as_text(payload) -> str:
@@ -170,9 +170,7 @@ def _rst_doctree_to_text(node) -> str:
 class PprintView(ClakView):
     "Render any payload with pprint"
 
-    settings_default = {
-        "line_length": DEFAULT_LINE_LENGTH,
-    }
+    settings_class = TextSettings
 
     def to_text(self, payload, settings):
         return pformat_truncated(payload, **settings)
@@ -181,9 +179,7 @@ class PprintView(ClakView):
 class RawView(ClakView):
     "Render payload as plain text"
 
-    settings_default = {
-        "line_length": DEFAULT_LINE_LENGTH,
-    }
+    settings_class = TextSettings
 
     def to_text(self, payload, settings):
         return _wrap_text(_as_text(payload), **settings)
@@ -192,10 +188,7 @@ class RawView(ClakView):
 class _MarkupView(ClakView):
     """Markup source rendered for the terminal, or raw with ``format=raw``."""
 
-    settings_default = {
-        "line_length": DEFAULT_LINE_LENGTH,
-        "format": "view",
-    }
+    settings_class = MarkupSettings
 
     def to_text(self, payload, settings):
         text = _as_text(payload)
@@ -216,7 +209,7 @@ class _MarkupView(ClakView):
 class MarkdownView(_MarkupView):
     "Render markdown text (or raw source with format=raw)"
 
-    settings_default = {**_MarkupView.settings_default, "theme": None}
+    settings_class = MarkdownSettings
     instance_settings = ("theme",)
 
     def render_markup(self, text, settings):

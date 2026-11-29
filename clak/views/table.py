@@ -2,15 +2,11 @@
 
 from __future__ import annotations
 
-from clak.views.base import (
-    DEFAULT_WIDTH_MODE,
-    DEFAULT_WRAP_MODE,
-    OUTPUT_FORMATS,
-    ClakView,
-)
+from clak.views.base import OUTPUT_FORMATS, ClakView
 from clak.views.columns import default_sort_columns, sort_table_rows
 from clak.views.dataset import DEFAULT_COLUMN_SCAN, Dataset, ViewDataError
 from clak.views.serialize import dump
+from clak.views.settings import ListSettings, ShowSettings, TableSettings
 from clak.views.table_formatter import (
     TableListFormatter,
     TableShowFormatter,
@@ -24,7 +20,9 @@ def _project_item_columns(item, columns):
         dataset = Dataset.from_payload(item, "one")
     except ViewDataError:
         return item  # not tabular (scalar): nothing to project
-    return dataset.select(columns, strict_names=dataset.row_type != "sequence").to_payload()
+    return dataset.select(
+        columns, strict_names=dataset.row_type != "sequence"
+    ).to_payload()
 
 
 def _list_dataset(payload, column_scan):
@@ -109,26 +107,13 @@ def format_list_payload(
 class TableView(ClakView):
     "Table view base: shared settings for Show and List"
 
-    settings_default = {
-        "columns": None,
-        "width": DEFAULT_WIDTH_MODE,
-        "wrap": DEFAULT_WRAP_MODE,
-        "wrap_min": None,
-        "format": "view",
-        "sort_columns": None,
-        "sort_mode": "asc",
-        "add_index": None,
-        "yaml_cells": True,
-    }
+    settings_class = TableSettings
 
 
 class ShowView(TableView):
     "Render show data"
 
-    settings_default = {
-        **TableView.settings_default,
-        "add_index": True,
-    }
+    settings_class = ShowSettings
 
     def to_text(self, payload, settings):
         fmt = settings.pop("format", None) or "view"
@@ -155,11 +140,7 @@ class ListView(TableView):
 
     column_scan = DEFAULT_COLUMN_SCAN
 
-    settings_default = {
-        **TableView.settings_default,
-        "expand_keys": True,
-        "add_index": None,
-    }
+    settings_class = ListSettings
 
     def to_text(self, payload, settings):
         fmt = settings.pop("format", None) or "view"

@@ -86,7 +86,9 @@ class Dataset:
     def validate(self) -> None:
         """Raise :class:`ViewDataError` if the invariants do not hold."""
         if self.kind not in KINDS:
-            raise ViewDataError(f"kind must be one of {sorted(KINDS)}, got {self.kind!r}")
+            raise ViewDataError(
+                f"kind must be one of {sorted(KINDS)}, got {self.kind!r}"
+            )
         for col in self.columns:
             if isinstance(col, bool) or not isinstance(col, (str, int)):
                 raise ViewDataError(
@@ -146,7 +148,7 @@ class Dataset:
     # Transforms
     # ==============================
 
-    def select(self, columns, *, strict_names: bool = True) -> "Dataset":
+    def select(self, columns, *, strict_names: bool = True) -> Dataset:
         """Keep only *columns* (names, 1-based indexes, negatives from end).
 
         Unknown names raise ``KeyError`` when *strict_names*, else they become
@@ -159,10 +161,12 @@ class Dataset:
         )
         keys = list(dict.fromkeys(keys))
         pos = {col: idx for idx, col in enumerate(self.columns)}
-        rows = [[row[pos[k]] if k in pos else MISSING for k in keys] for row in self.rows]
+        rows = [
+            [row[pos[k]] if k in pos else MISSING for k in keys] for row in self.rows
+        ]
         return replace(self, columns=tuple(keys), rows=tuple(map(tuple, rows)))
 
-    def sort(self, sort_columns=None, mode: str = "asc") -> "Dataset":
+    def sort(self, sort_columns=None, mode: str = "asc") -> Dataset:
         """Sort rows (``list`` kind) by column specs; default: first column.
 
         ``[]`` keeps the input order. Missing cells sort as empty.
@@ -181,7 +185,7 @@ class Dataset:
             index=None if self.index is None else tuple(self.index[p] for p in order),
         )
 
-    def sort_fields(self, sort_columns=None, mode: str = "asc") -> "Dataset":
+    def sort_fields(self, sort_columns=None, mode: str = "asc") -> Dataset:
         """Sort the fields of a ``one`` dataset as ``(Key|Index, Value)`` rows.
 
         Specs address those two columns (``1``/``Key`` = name, ``2``/``Value``).
@@ -210,7 +214,7 @@ class Dataset:
     @classmethod
     def from_payload(
         cls, payload: Any, kind: Kind = "list", column_scan: str = DEFAULT_COLUMN_SCAN
-    ) -> "Dataset":
+    ) -> Dataset:
         """Normalize *payload* (see module docstring) or raise ViewDataError.
 
         ``kind="list"``: ``(columns, rows)``; a list of mappings / sequences;
@@ -242,7 +246,7 @@ class Dataset:
         return cls._list(payload, column_scan)
 
     @classmethod
-    def _from_pair(cls, columns, data, kind) -> "Dataset":
+    def _from_pair(cls, columns, data, kind) -> Dataset:
         if kind == "one":
             if isinstance(data, Mapping):
                 data = [data.get(col, MISSING) for col in columns]
@@ -267,7 +271,7 @@ class Dataset:
         return cls(columns, rows, "list")
 
     @classmethod
-    def _one(cls, payload) -> "Dataset":
+    def _one(cls, payload) -> Dataset:
         if isinstance(payload, Mapping):
             return cls(list(payload.keys()), [list(payload.values())], "one")
         if _is_seq(payload):
@@ -280,7 +284,7 @@ class Dataset:
         )
 
     @classmethod
-    def _list(cls, payload, column_scan=DEFAULT_COLUMN_SCAN) -> "Dataset":
+    def _list(cls, payload, column_scan=DEFAULT_COLUMN_SCAN) -> Dataset:
         if isinstance(payload, Mapping):
             index, items = list(payload.keys()), list(payload.values())
         elif _is_seq(payload):

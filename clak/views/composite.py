@@ -9,8 +9,6 @@ from clak.runtime.rich_style import render_markup_text
 from clak.runtime.settings import color_backend_uses_rich
 from clak.views.base import (
     DEFAULT_FORMAT_SCOPE,
-    DEFAULT_WIDTH_MODE,
-    DEFAULT_WRAP_MODE,
     FORMAT_SCOPES,
     OUTPUT_FORMATS,
     ClakView,
@@ -19,6 +17,7 @@ from clak.views.base import (
 )
 from clak.views.data import DataView
 from clak.views.serialize import dump
+from clak.views.settings import CompositeSettings
 from clak.views.table import (
     ListView,
     ShowView,
@@ -130,19 +129,7 @@ class CompositeView(ClakView):
     - ``all``: export a structured envelope of every section
     """
 
-    settings_default = {
-        "width": DEFAULT_WIDTH_MODE,
-        "wrap": DEFAULT_WRAP_MODE,
-        "wrap_min": None,
-        "format": "view",
-        "format_scope": DEFAULT_FORMAT_SCOPE,
-        "columns": None,
-        "sort_columns": None,
-        "sort_mode": "asc",
-        "add_index": None,
-        "expand_keys": True,
-        "yaml_cells": True,
-    }
+    settings_class = CompositeSettings
 
     def __init__(self, sections=None, *, primary: str | None = None, **kwargs):
         super().__init__(payload=sections, **kwargs)
