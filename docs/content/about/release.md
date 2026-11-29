@@ -112,7 +112,8 @@ Notes:
   `pyproject.toml`.
 - Both the workflow and the local tasks refuse to run while `CHANGELOG.md` has a
   `## Unreleased` heading, because `--changelog` would replace that section.
-  Rename it to the version and use `uv run cz bump <version>` instead.
+  Rename it to the version and use `uv run cz bump <version>` instead. A dry run
+  only warns: it bumps without `--changelog`, so it still shows the next version.
 
 ## Commit messages
 
