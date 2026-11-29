@@ -78,32 +78,37 @@ class Node:
             MissingMetaError: The setting is not declared in the lookup chain
             ConfigurationError: No value found and no default provided
         """
-        chain = self.get_hierarchy()
-        if not include_self:
-            chain = chain[:-1]
-        chain.reverse()
-
-        not_found = f"Setting '{name}' has not been declared in hierarchy of '{self!r}'"
-        if not chain:
+        declare_attr = f"meta__config__{name}"
+        node = self if include_self else self.parent
+        if node is None:
             if default is not _REQUIRED:
                 return default
-            raise ConfigurationError(not_found)
+            raise ConfigurationError(self._not_declared_msg(name))
 
-        declare_attr = f"meta__config__{name}"
-        if all(getattr(node, declare_attr, None) is None for node in chain):
+        # Single pass, closest node first: remember the first value found and
+        # whether any node of the chain declares the setting.
+        declared = False
+        found = NOT_SET
+        while node is not None:
+            if not declared and getattr(node, declare_attr, None) is not None:
+                declared = True
+            if found is NOT_SET:
+                found = node.query_cfg_inst(name, default=NOT_SET)
+            if declared and found is not NOT_SET:
+                return found
+            node = node.parent
+
+        if not declared:
             raise MissingMetaError(
                 f"Missing '{declare_attr}', "
                 f"this option has not been declared in any parents of {self!r}"
             )
-
-        for node in chain:
-            out = node.query_cfg_inst(name, default=NOT_SET)
-            if out is not NOT_SET:
-                return out
-
         if default is _REQUIRED:
-            raise ConfigurationError(not_found)
+            raise ConfigurationError(self._not_declared_msg(name))
         return default
+
+    def _not_declared_msg(self, name: str) -> str:
+        return f"Setting '{name}' has not been declared in hierarchy of '{self!r}'"
 
     def query_cfg_inst(self, name, default=_REQUIRED):
         """Query a setting on this node only (dict/list values are copied).
