@@ -28,7 +28,7 @@ jobs:
           install_graphviz: "true"
 
       - name: Run full test gate
-        run: task test
+        run: task --output prefixed test
 
   publish:
     needs: test
@@ -63,4 +63,4 @@ jobs:
               ;;
           esac
           export UV_PUBLISH_TOKEN="${PYPI_TOKEN}"
-          task publish_pypi
+          task --output prefixed publish_pypi
