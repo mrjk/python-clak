@@ -318,6 +318,7 @@ def test_composite_unknown_primary_raises():
 def test_composite_view_fit_equalizes_tables_within_terminal():
     """In fit mode, equalized tables wider than the terminal shrink to it."""
     from clak.views import CompositeView
+    from clak.views.base import strip_ansi
 
     out = CompositeView(
         [
@@ -328,6 +329,6 @@ def test_composite_view_fit_equalizes_tables_within_terminal():
         term_width=60,
         stdout_tty=True,
     ).render(stdout=False)
-    borders = [line for line in out.splitlines() if line.startswith("+")]
+    borders = [line for line in strip_ansi(out).splitlines() if line.startswith("+")]
     assert borders
     assert {len(line) for line in borders} == {60}
