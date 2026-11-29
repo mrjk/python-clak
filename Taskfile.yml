@@ -41,25 +41,58 @@ tasks:
   # Publish and release
   # =============
 
+  # Releases use commitizen ([tool.commitizen] in pyproject.toml):
+  # version bump (pyproject.toml + uv.lock), CHANGELOG.md section, commit, tag.
+  # See docs/content/about/release.md
+
   release:
-    desc: "Bump stable version, commit, and tag (default: patch)"
+    desc: "Stable release on main: bump (from commits), changelog, commit, tag"
+    preconditions:
+      - sh: 'case "$(git rev-parse --abbrev-ref HEAD)" in main|master) ;; *) exit 1 ;; esac'
+        msg: "Stable releases must be made from main/master"
+      - sh: '! grep -q "^## Unreleased" CHANGELOG.md'
+        msg: "CHANGELOG.md has '## Unreleased' (--changelog would replace it); see release docs"
     cmds:
-      - bash ./scripts/release.sh {{.CLI_ARGS | default "patch"}}
+      - uv run cz bump --changelog --yes {{.CLI_ARGS}}
 
   release-show:
-    desc: "Dry-run stable release (default: patch)"
+    desc: "Dry-run stable release"
     cmds:
-      - bash ./scripts/release.sh --dry-run {{.CLI_ARGS | default "patch"}}
+      - uv run cz bump --dry-run --changelog --yes {{.CLI_ARGS}}
 
   pre-release:
-    desc: Bump pre-release version, commit, and tag
+    desc: "Pre-release off main: bump, changelog, commit, tag (phase: alpha|beta|rc, default alpha)"
+    preconditions:
+      - sh: 'case "$(git rev-parse --abbrev-ref HEAD)" in main|master) exit 1 ;; esac'
+        msg: "Pre-releases cannot be made from main/master (use develop)"
+      - sh: '! grep -q "^## Unreleased" CHANGELOG.md'
+        msg: "CHANGELOG.md has '## Unreleased' (--changelog would replace it); see release docs"
     cmds:
-      - bash ./scripts/release.sh prerelease {{.CLI_ARGS}}
+      - uv run cz bump --changelog --yes --prerelease {{.CLI_ARGS | default "alpha"}}
 
   pre-release-show:
-    desc: Dry-run pre-release bump
+    desc: "Dry-run pre-release (phase: alpha|beta|rc, default alpha)"
     cmds:
-      - bash ./scripts/release.sh --dry-run prerelease {{.CLI_ARGS}}
+      - uv run cz bump --dry-run --changelog --yes --prerelease {{.CLI_ARGS | default "alpha"}}
+
+  changelog-show:
+    desc: "Preview the changelog entries of unreleased commits"
+    cmds:
+      - uv run cz changelog --dry-run
+
+  release-push:
+    desc: "Push the release commit and its tag (CI publishes to PyPI on v* tags)"
+    cmds:
+      - git push --follow-tags
+
+  hooks-install:
+    desc: "Install a commit-msg git hook that checks the commit message format (cz check)"
+    cmds:
+      - |
+        hook="$(git rev-parse --git-path hooks)/commit-msg"
+        printf '#!/bin/sh\nexec uv run cz check --allow-abort --commit-msg-file "$1"\n' > "$hook"
+        chmod +x "$hook"
+        echo "Installed $hook"
 
   publish_pypi_test:
     desc: Publish package on test.pypi.org

@@ -156,6 +156,9 @@ Please contact main maintener.
 
 Maintainers: see the [Release](https://mrjk.github.io/python-clak/about/release/) guide
 (source: `docs/content/about/release.md`) for bump, tag, PyPI auth, and publish steps.
+Releases use commitizen, so commit messages follow
+[Conventional Commits](https://www.conventionalcommits.org/) (`feat(views): ...`,
+`fix(help): ...`); see the guide's "Commit messages" section.
 
 Local setup and the Python test matrix (**supported: 3.10–3.14**, daily base **3.12**):
 [Development setup](https://mrjk.github.io/python-clak/about/setup/)

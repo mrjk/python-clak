@@ -97,7 +97,7 @@ Internal cleanup; most of this is semi-public surface.
 - The prettytable/ColorTable choice is made at render time, so
   `ClakSettings.set_current()` is honored.
 
-## 0.7.0a1
+## v0.7.0a1 (2026-11-19)
 
 Alpha of the 0.7 architecture cleanup. Several **breaking changes**; see
 "Upgrading" below.
