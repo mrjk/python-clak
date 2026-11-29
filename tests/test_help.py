@@ -58,7 +58,7 @@ def test_default_parser_uses_rich_formatter():
     """Default Parser uses RichRecursiveHelpFormatter; no ANSI without TTY."""
     app = _DefaultApp(parse=False, add_help=True)
     assert app.get_help_formatter_class() is RichRecursiveHelpFormatter
-    assert app.parser.formatter_class is RichRecursiveHelpFormatter
+    assert app.help_color_enabled() is True
     assert "\x1b[" not in app.parser.format_help()
 
 
@@ -156,8 +156,8 @@ def test_default_applies_to_child_parser():
             return None
 
     app = Root(parse=False, add_help=True)
-    assert app.parser.formatter_class is RichRecursiveHelpFormatter
-    assert app.children["child"].parser.formatter_class is RichRecursiveHelpFormatter
+    assert app.help_color_enabled() is True
+    assert app.children["child"].help_color_enabled() is True
     assert (
         app.children["child"].get_help_formatter_class() is RichRecursiveHelpFormatter
     )
@@ -178,8 +178,8 @@ def test_child_meta_opts_out_of_rich_formatter():
             return None
 
     app = Root(parse=False, add_help=True)
-    assert app.parser.formatter_class is RichRecursiveHelpFormatter
-    assert app.children["child"].parser.formatter_class is RecursiveHelpFormatter
+    assert app.help_color_enabled() is True
+    assert app.children["child"].help_color_enabled() is False
 
 
 def test_mixin_reopts_child_after_parent_opt_out():
@@ -197,8 +197,8 @@ def test_mixin_reopts_child_after_parent_opt_out():
             return None
 
     app = Root(parse=False, add_help=True)
-    assert app.parser.formatter_class is RecursiveHelpFormatter
-    assert app.children["child"].parser.formatter_class is RichRecursiveHelpFormatter
+    assert app.help_color_enabled() is False
+    assert app.children["child"].help_color_enabled() is True
 
 
 def test_color_backend_none_is_plain(monkeypatch):
@@ -964,3 +964,26 @@ def test_long_help_mixin_disables_topic_flags(capsys):
         with pytest.raises(SystemExit):
             _LongHelpApp(parse=False).dispatch([flag])
         capsys.readouterr()
+
+
+def test_help_color_meta_overrides_formatter_marker():
+    class Plain(Parser):
+        class Meta:
+            help_color = False
+
+    class Colored(Parser):
+        class Meta:
+            help_formatter = RecursiveHelpFormatter
+            help_color = True
+
+    assert Plain(parse=False).help_color_enabled() is False
+    assert Colored(parse=False).help_color_enabled() is True
+    assert Colored(parse=False).help_renderer.colorizer is not None
+    assert Plain(parse=False).help_renderer.colorizer is None
+
+
+def test_argparse_not_given_a_formatter_class():
+    import argparse
+
+    app = _DefaultApp(parse=False, add_help=True)
+    assert app.parser.formatter_class is argparse.HelpFormatter

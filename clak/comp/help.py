@@ -7,10 +7,12 @@ class RichHelpMixin:
     """Same default as ``Parser`` (Rich help formatter).
 
     Optional. Useful to re-opt-in a child after a parent sets
-    ``Meta.help_formatter = RecursiveHelpFormatter``.
+    ``Meta.help_color = False`` (or the legacy
+    ``Meta.help_formatter = RecursiveHelpFormatter``).
     """
 
     meta__help_formatter = RichRecursiveHelpFormatter
+    meta__help_color = True
 
 
 class LongHelpMixin:

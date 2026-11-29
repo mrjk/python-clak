@@ -435,7 +435,6 @@ class SubParser(ArgParseItem):
         parser_kwargs = dict(self.kwargs)
         parser_kwargs.update(
             {
-                "formatter_class": config.get_help_formatter_class(),
                 "add_help": False,  # help flags are installed by the child ParserNode
                 "exit_on_error": False,
                 "help": parser_help,
@@ -463,7 +462,6 @@ class SubParser(ArgParseItem):
         subparser.usage = child_usage
         subparser.description = child_desc
         subparser.epilog = child_epilog
-        subparser.formatter_class = child.get_help_formatter_class()
 
         return child
 

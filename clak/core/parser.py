@@ -104,7 +104,13 @@ class ParserNode(Node):
         help="Message to display in help epilog",
     )
     meta__config__help_formatter = MetaSetting(
-        help="argparse HelpFormatter class for --help",
+        help=(
+            "Legacy: RecursiveHelpFormatter (plain) or RichRecursiveHelpFormatter "
+            "(colored). Prefer help_color."
+        ),
+    )
+    meta__config__help_color = MetaSetting(
+        help="Color --help (True/False). Default: auto; follows help_formatter.",
     )
     meta__config__help_subcommands = MetaSetting(
         help=(
@@ -284,7 +290,6 @@ class ParserNode(Node):
             usage=usage,
             description=desc,
             epilog=epilog,
-            formatter_class=self.get_help_formatter_class(),
             add_help=False,  # help flags are owned by _install_help_flags
             exit_on_error=False,
             clak_instance=self,
@@ -292,16 +297,23 @@ class ParserNode(Node):
         return parser
 
     def get_help_formatter_class(self):
-        """Return the argparse HelpFormatter class for this node.
+        """Return the legacy ``help_formatter`` marker class for this node.
 
         Mixins set ``meta__help_formatter`` (or ``Meta.help_formatter``).
         Unset walks parents, then ``RichRecursiveHelpFormatter``.
-        Opt out with ``Meta.help_formatter = RecursiveHelpFormatter``.
         """
         return self.query_cfg_parents(
             "help_formatter",
             default=RichRecursiveHelpFormatter,
         )
+
+    def help_color_enabled(self) -> bool:
+        """True when --help is styled: ``help_color``, else ``help_formatter``."""
+        color = self.query_cfg_parents("help_color", default=None)
+        if color is not None:
+            return bool(color)
+        fmt = self.get_help_formatter_class()
+        return isinstance(fmt, type) and issubclass(fmt, RichRecursiveHelpFormatter)
 
     def _resolve_collapsed_groups(self) -> tuple:
         groups = self.query_cfg_parents("help_collapsed_groups", default=None)
@@ -400,8 +412,7 @@ class ParserNode(Node):
             help_split=self._is_help_split(),
         )
         renderer = HelpRenderer(self)
-        fmt = self.get_help_formatter_class()
-        if isinstance(fmt, type) and issubclass(fmt, RichRecursiveHelpFormatter):
+        if self.help_color_enabled():
             renderer.colorizer = help_document_colorizer
         self.help_renderer = renderer
         self._install_help_flags()

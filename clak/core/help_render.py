@@ -1,8 +1,8 @@
 """Clak-owned --help layout and coloring (not an argparse HelpFormatter).
 
 Walks ParserNode / HelpArg records. Does not regex argparse output.
-``RichRecursiveHelpFormatter`` (Parser default) marks colored help: color
-follows ``NO_COLOR``, ``CLAK_COLORS``, ``CLAK_COLOR_BACKEND``, TTY stdout, and
+Color is on by default (``Meta.help_color``; the legacy
+``Meta.help_formatter`` markers still select it) and follows ``NO_COLOR``, ``CLAK_COLORS``, ``CLAK_COLOR_BACKEND``, TTY stdout, and
 whether Rich is importable; otherwise the plain layout is printed.
 """
 
@@ -11,7 +11,7 @@ from __future__ import annotations
 import re
 import sys
 import textwrap
-from argparse import OPTIONAL, SUPPRESS, ZERO_OR_MORE, RawDescriptionHelpFormatter
+from argparse import OPTIONAL, SUPPRESS, ZERO_OR_MORE
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
@@ -149,24 +149,16 @@ class HelpDocument:
         self.lines.append(line)
 
 
-class RecursiveHelpFormatter(RawDescriptionHelpFormatter):
-    """Public opt-out of colored --help (plain layout).
+class RecursiveHelpFormatter:
+    """Value for ``Meta.help_formatter`` selecting the plain (no color) layout.
 
-    Layout is produced by HelpRenderer. This class remains an argparse
-    HelpFormatter so Meta.help_formatter and formatter_class identity stay
-    valid.
+    Kept for compatibility: layout is produced by HelpRenderer and argparse
+    never sees this class. Prefer ``Meta.help_color = False``.
     """
-
-    config__max_help_position = MAX_HELP_POSITION
-
-    def __init__(self, *args, max_help_position=None, **kwargs):
-        super().__init__(
-            *args, max_help_position=self.config__max_help_position, **kwargs
-        )
 
 
 class RichRecursiveHelpFormatter(RecursiveHelpFormatter):
-    """Marker: same layout as ``RecursiveHelpFormatter``, with Rich color."""
+    """Value for ``Meta.help_formatter`` selecting Rich-colored help (default)."""
 
 
 class HelpRenderer:
