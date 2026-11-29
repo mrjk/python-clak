@@ -87,6 +87,7 @@ class HelpArg:
     suppress: bool = False
     advanced: bool = False  # collapsed in short --help (help_level="advanced")
     exclusive: Any = None  # mutually exclusive set key (usage ``[a | b]``)
+    help_flag: bool = False  # the -h / --help entry installed by ParserNode
 
     @classmethod
     def from_action(cls, action, group=None, advanced=False, exclusive=None) -> HelpArg:
@@ -195,13 +196,12 @@ class HelpRenderer:
         flag = layout.help_all_flag
         if full or not hidden_items:
             hidden_items = []
-        help_args = _help_flag_args(parser)
-        args = help_args + args
+        n_flags = sum(1 for item in args if item.help_flag)
         if topic is not None:  # one group only: --help-<topic>
             hidden_items = []
             args = [item for item in args if item.group == topic]
         elif flag and full and _has_collapsible(args, layout):
-            args.insert(len(help_args), _help_all_arg(flag))
+            args.insert(n_flags, _help_all_arg(flag))
         visible = [
             item
             for item in args
@@ -482,11 +482,7 @@ def usage_text(node, visible=None, hidden_items=()) -> str:
     if parser.usage is not None:
         return f"usage: {parser.usage % {'prog': parser.prog}}\n"
     if visible is None:
-        visible = [
-            i
-            for i in _help_flag_args(parser) + list(node.help_args)
-            if not i.is_hidden()
-        ]
+        visible = [i for i in node.help_args if not i.is_hidden()]
     flags = [i for i in visible if i.option_strings]
     positionals = [i for i in visible if not i.option_strings]
     opt_parts = _usage_parts(flags)
@@ -498,16 +494,6 @@ def usage_text(node, visible=None, hidden_items=()) -> str:
     if node.children:
         pos_parts.append("{" + ",".join(node.children) + "} ...")
     return "usage: " + _wrap_usage(parser.prog, opt_parts, pos_parts) + "\n"
-
-
-def _help_flag_args(parser) -> list:
-    """Describe the registered ``-h`` / ``--help`` actions (none if absent)."""
-    return [
-        HelpArg.from_action(a)
-        for a in getattr(parser, "_actions", ())
-        if a.dest in ("help", "help_all")
-        and ("-h" in a.option_strings or "--help" in a.option_strings)
-    ]
 
 
 def _format_args(item: HelpArg) -> str:

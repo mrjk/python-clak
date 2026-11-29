@@ -32,6 +32,7 @@ from clak.core.descriptors import (
 )
 from clak.core.help_render import (
     HELP_SUBCOMMANDS_ALL,
+    HelpArg,
     HelpLayout,
     HelpRenderer,
     RichRecursiveHelpFormatter,
@@ -355,28 +356,34 @@ class ParserNode(Node):
         if not self.add_help or not hasattr(self.parser, "add_argument"):
             return
         if self._is_help_split():
-            self.parser.add_argument(
-                "-h",
-                action="help",
-                dest="help",
-                help="show the short help and exit",
-                default=argparse.SUPPRESS,
-            )
-            self.parser.add_argument(
-                "--help",
-                action=HelpAllAction,
-                dest="help_all",
-                help="show the full help, including all options, and exit",
-                default=argparse.SUPPRESS,
-            )
+            specs = [
+                dict(
+                    args=("-h",),
+                    action="help",
+                    dest="help",
+                    help="show the short help and exit",
+                ),
+                dict(
+                    args=("--help",),
+                    action=HelpAllAction,
+                    dest="help_all",
+                    help="show the full help, including all options, and exit",
+                ),
+            ]
         else:
-            self.parser.add_argument(
-                "-h",
-                "--help",
-                action="help",
-                help="show this help message and exit",
-                default=argparse.SUPPRESS,
-            )
+            specs = [
+                dict(
+                    args=("-h", "--help"),
+                    action="help",
+                    help="show this help message and exit",
+                )
+            ]
+        for spec in specs:
+            args = spec.pop("args")
+            action = self.parser.add_argument(*args, default=argparse.SUPPRESS, **spec)
+            item = HelpArg.from_action(action)
+            item.help_flag = True
+            self.help_args.append(item)
 
     def _install_help_flags(self) -> None:
         """Register ``--help-all`` and ``--help-<topic>`` (needs the layout)."""
