@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import difflib
+from typing import Any
 
 from clak.core.argp import errors
 from clak.core.argp.actions import SubParsersAction
@@ -32,10 +33,10 @@ class ArgumentParser(argparse.ArgumentParser):
         else:
             kwargs.pop("color", None)
         super().__init__(*args, **kwargs)
-        self.clak_instance = clak_instance
-        self.parse_intermixed = parse_intermixed
+        self.clak_instance: Any = clak_instance
+        self.parse_intermixed: bool = parse_intermixed
         self._intermixed_reentrant = False
-        self.clak_help_renderer = None
+        self.clak_help_renderer: Any = None
 
     def format_help(self):
         renderer = self.clak_help_renderer

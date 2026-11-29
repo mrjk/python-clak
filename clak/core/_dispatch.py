@@ -239,7 +239,7 @@ class Dispatcher:
 
             ctx.cli_state = "run_exec"
             if last_node is True:
-                run_fn = getattr(walk_node, fn_exec_name, None)
+                run_fn = getattr(walk_node, fn_exec_name)
 
                 logger.info(
                     "Run function execute: %d:%s.%s", idx, walk_node, fn_exec_name

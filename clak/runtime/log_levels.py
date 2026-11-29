@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import warnings
+from typing import Any, Callable
 
 #: Silently keep an existing level registration on conflict.
 KEEP = "keep"
@@ -98,11 +99,12 @@ def add_logging_level(
         )
 
     # ``_acquireLock`` / ``_releaseLock`` were removed in Python 3.14.
-    _acquire = getattr(logging, "_acquireLock", None)
-    _release = getattr(logging, "_releaseLock", None)
-    if _acquire is None:
-        _acquire = logging._lock.acquire
-        _release = logging._lock.release
+    _acquire: Callable[[], Any] | None = getattr(logging, "_acquireLock", None)
+    _release: Callable[[], Any] | None = getattr(logging, "_releaseLock", None)
+    if _acquire is None or _release is None:
+        _lock = getattr(logging, "_lock")  # noqa: B009
+        _acquire = _lock.acquire
+        _release = _lock.release
 
     _acquire()
     try:

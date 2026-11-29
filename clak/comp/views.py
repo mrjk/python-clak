@@ -296,6 +296,9 @@ class _ViewMixinBase:
     # When True, ``Meta.view_syntax_theme`` feeds the ``theme`` setting.
     _uses_syntax_theme = False
 
+    # Provided by ``ParserNode`` (the concrete class these mixins combine with).
+    query_cfg_parents: Callable[..., Any]
+
     meta__config__view_cli_options = MetaSetting(
         help=(
             "Which view CLI options to expose: True (all), False (none), "

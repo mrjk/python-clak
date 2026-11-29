@@ -211,7 +211,7 @@ def _body_to_argv(parser: argparse.ArgumentParser, body: dict) -> list[str]:
         action = actions[dest]
         flag = action.option_strings[0] if action.option_strings else None
         if action.nargs == 0:  # store_true / store_false / count / ...
-            if value:
+            if value and flag is not None:
                 argv.extend(
                     [flag] * (value if isinstance(value, int) and value > 1 else 1)
                 )

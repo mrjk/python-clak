@@ -77,7 +77,7 @@ class ParserNode(Node):
         meta__name (str): ParserNode name
     """
 
-    meta__name: str = NOT_SET
+    meta__name: Any = NOT_SET
 
     meta__subcommands_dict: dict[str, SubParser] = {}
     meta__arguments_dict: dict[str, Argument] = {}
@@ -195,7 +195,7 @@ class ParserNode(Node):
         parent: "ParserNode | None" = None,
         name: str | None = None,
         key: str | None = None,
-        parser: argparse.ArgumentParser | None = None,
+        parser: ClakArgumentParser | None = None,
         proc_name: str | None = None,
     ):
         """Initialize the parser.
@@ -242,8 +242,7 @@ class ParserNode(Node):
             self.parser = parser
             self.proc_name = self.parent.proc_name
             # add_parser() builds ClakArgumentParser without clak_instance.
-            if hasattr(self.parser, "clak_instance"):
-                self.parser.clak_instance = self
+            self.parser.clak_instance = self
 
         self._install_help_flag()
 
@@ -343,21 +342,20 @@ class ParserNode(Node):
         """Register ``-h/--help``; runs first so it leads usage and options."""
         if not self.add_help or not hasattr(self.parser, "add_argument"):
             return
-        opts = dict(default=argparse.SUPPRESS)
         if self._is_help_split():
             self.parser.add_argument(
                 "-h",
                 action="help",
                 dest="help",
                 help="show the short help and exit",
-                **opts,
+                default=argparse.SUPPRESS,
             )
             self.parser.add_argument(
                 "--help",
                 action=HelpAllAction,
                 dest="help_all",
                 help="show the full help, including all options, and exit",
-                **opts,
+                default=argparse.SUPPRESS,
             )
         else:
             self.parser.add_argument(
@@ -365,7 +363,7 @@ class ParserNode(Node):
                 "--help",
                 action="help",
                 help="show this help message and exit",
-                **opts,
+                default=argparse.SUPPRESS,
             )
 
     def _install_help_flags(self) -> None:
@@ -407,12 +405,10 @@ class ParserNode(Node):
             renderer.colorizer = help_document_colorizer
         self.help_renderer = renderer
         self._install_help_flags()
-        if hasattr(self.parser, "clak_help_renderer"):
-            self.parser.clak_help_renderer = renderer
-        if hasattr(self.parser, "parse_intermixed"):
-            self.parser.parse_intermixed = self.query_cfg_parents(
-                "parse_intermixed", default=True
-            )
+        self.parser.clak_help_renderer = renderer
+        self.parser.parse_intermixed = self.query_cfg_parents(
+            "parse_intermixed", default=True
+        )
         # Subparsers built by add_parser() get argparse's default; read at
         # parse time, so setting it after build is enough.
         self.parser.allow_abbrev = bool(
@@ -431,7 +427,7 @@ class ParserNode(Node):
         """Lazily create and return the subparsers object."""
         if self._subparsers is None:
             level = len(self.get_hierarchy())
-            self._subparsers = self.parser.add_subparsers(
+            self._subparsers = self.parser.add_subparsers(  # ty: ignore[no-matching-overload]
                 dest=f"__cli_cmd__{level}",
                 help="Available commands",
                 parser_class=ClakArgumentParser,
@@ -657,20 +653,19 @@ class ParserNode(Node):
         """
         self.parser.error(message)
 
-    def cli_run(self, **kwargs: Any) -> None:
+    def cli_run(self, ctx: Any, **kwargs: Any) -> None:
         """Execute the command implementation.
 
         This method should be overridden by subclasses to implement command behavior.
         The base implementation shows help for non-leaf nodes.
 
         Args:
+            ctx: Execution context
             **kwargs: Additional keyword arguments from command line
 
         Raises:
             ClakNotImplementedError: If leaf node has no implementation
         """
-
-        ctx = kwargs["ctx"]
 
         # Check if class is a leaf or not
         if len(ctx.cli_children) > 0:
