@@ -1,5 +1,5 @@
 ---
-name: gen-documentation
+name: Docs
 
 # yamllint disable-line rule:truthy
 on:
@@ -20,6 +20,7 @@ permissions:
 
 jobs:
   build:
+    name: Build
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -45,6 +46,7 @@ jobs:
           include-hidden-files: true
 
   deploy:
+    name: Deploy
     needs: build
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
