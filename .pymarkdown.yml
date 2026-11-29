@@ -17,3 +17,7 @@ plugins:
     enabled: false
   md033:
     enabled: false
+  md007:
+    indent: 4
+  md024:
+    siblings_only: true

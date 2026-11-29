@@ -75,7 +75,6 @@
     * If good, tag a stable version, and process again
 
 
-
 ## First Release
 
 This is more common, you can follow the best industry wide standard you prefers.
