@@ -81,6 +81,11 @@ tasks:
   # Fix
   # =============
 
+  fix:
+    desc: Fix everything that can be fixed automatically
+    cmds:
+      - task: fix_lint
+
   fix_lint:
     desc: fix all what can be fixed
     cmds:
