@@ -305,7 +305,16 @@ class Argument(ArgParseItem):
         help_args = getattr(config, "help_args", None)
         if help_args is not None:
             help_args.append(
-                HelpArg.from_action(action, group=help_group_title, advanced=advanced)
+                HelpArg.from_action(
+                    action,
+                    group=help_group_title,
+                    advanced=advanced,
+                    exclusive=(
+                        None
+                        if exclusive_key is None
+                        else (help_group_title, exclusive_key)
+                    ),
+                )
             )
         return action
 
@@ -426,7 +435,6 @@ class SubParser(ArgParseItem):
         parser_kwargs = dict(self.kwargs)
         parser_kwargs.update(
             {
-                "formatter_class": config.get_help_formatter_class(),
                 "add_help": False,  # help flags are installed by the child ParserNode
                 "exit_on_error": False,
                 "help": parser_help,
@@ -454,7 +462,6 @@ class SubParser(ArgParseItem):
         subparser.usage = child_usage
         subparser.description = child_desc
         subparser.epilog = child_epilog
-        subparser.formatter_class = child.get_help_formatter_class()
 
         return child
 

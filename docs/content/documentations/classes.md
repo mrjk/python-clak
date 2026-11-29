@@ -168,7 +168,8 @@ it.
 | `app_name` | Application name, used for XDG paths and `ctx.app_name`. |
 | `app_proc_name` | Program name shown in usage (defaults to `argv[0]`). |
 | `help_usage`, `help_description`, `help_epilog` | Override help texts. The description defaults to the docstring. |
-| `help_formatter` | argparse `HelpFormatter` class. Set `RecursiveHelpFormatter` to disable colors. |
+| `help_color` | `True`/`False`: color `--help` (default: auto). Inherited; a child may override. |
+| `help_formatter` | Legacy alias of `help_color`: `RecursiveHelpFormatter` disables colors. |
 | `help_subcommands` | `"all"` (nested commands, default) or `"top"` (direct children only). |
 | `help_hide_parent` | Hide the parent path in nested command lists (default `True`). |
 | `command_groups` | Ordered `(key, title)` pairs to split subcommands into help sections. |

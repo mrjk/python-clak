@@ -4,6 +4,11 @@
 
 ### Added
 
+- `Meta.help_color` (`True`/`False`, inherited) toggles colored `--help`.
+  `Meta.help_formatter = RecursiveHelpFormatter` keeps working as a legacy
+  alias; those classes are now plain markers (no longer argparse
+  `HelpFormatter` subclasses) and clak no longer passes `formatter_class` to
+  argparse.
 - Short `--help`: option groups listed in `Meta.help_collapsed_groups` (default:
   "output options" and the propagated "parent options") are summarized on one
   line. `--help-all` prints everything and `--help-<topic>` (e.g.
