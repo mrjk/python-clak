@@ -1,13 +1,22 @@
 ---
-name: test-project
+name: CI
+
+# Runs the full test gate on every branch push. Also reused by the Release
+# workflow as its test gate (workflow_call).
 
 # yamllint disable-line rule:truthy
 on:
   push:
+    branches: ["**"]  # branches only: tag pushes are tested by Release
   workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
 
 jobs:
-  build:
+  test:
+    name: Test (${{ matrix.python-version }})
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false

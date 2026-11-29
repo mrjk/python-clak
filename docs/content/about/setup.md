@@ -13,7 +13,7 @@ How to run Clak locally and across supported Python versions.
 | CI | GitHub Actions matrix over 3.10–3.13 |
 | Docs build (CI) | 3.10 |
 
-Tested continuously via [`.github/workflows/test_project.yml`](https://github.com/mrjk/python-clak/blob/develop/.github/workflows/test_project.yml) and locally with `task test_matrix`.
+Tested continuously via [`.github/workflows/ci.yml`](https://github.com/mrjk/python-clak/blob/develop/.github/workflows/ci.yml) and locally with `task test_matrix`.
 
 ## Virtualenvs (always)
 
@@ -122,7 +122,7 @@ If a previous failed run left empty dirs, remove them: `rm -rf .venvs/py3.10` (e
 
 GitHub Actions also uses an in-project `.venv` (`uv sync --locked`) and runs the same Python matrix. Local `task test_matrix` complements that; it does not replace CI.
 
-See [`.github/workflows/test_project.yml`](https://github.com/mrjk/python-clak/blob/develop/.github/workflows/test_project.yml).
+See [`.github/workflows/ci.yml`](https://github.com/mrjk/python-clak/blob/develop/.github/workflows/ci.yml).
 
 ## Releases
 

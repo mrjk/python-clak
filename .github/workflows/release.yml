@@ -1,16 +1,26 @@
 ---
-name: release
+name: Release
 
-# Manual release button: Actions -> release -> Run workflow.
-# The branch picked in "Use workflow from" selects the mode:
-#   main/master -> stable release (cz bump)
-#   develop     -> pre-release   (cz bump --prerelease <phase>)
-# Dry run (default) tests, bumps, and builds on the runner, then shows the
-# changelog section: nothing is pushed or published.
+# Two ways in:
+#
+# 1. Release button: Actions -> Release -> Run workflow.
+#    The branch picked in "Use workflow from" selects the mode:
+#      main/master -> stable release (cz bump)
+#      develop     -> pre-release   (cz bump --prerelease <phase>)
+#    Dry run (default) tests, bumps, and builds on the runner, then shows the
+#    changelog section: nothing is pushed or published.
+#
+# 2. Pushing a v* tag (e.g. local `task release-push`): test, then publish
+#    that tag. The bump job is skipped.
+#
+# Tags pushed by the button run use GITHUB_TOKEN, which does not start a new
+# run, so nothing is published twice.
 # See docs/content/about/release.md
 
 # yamllint disable-line rule:truthy
 on:
+  push:
+    tags: ["v*"]
   workflow_dispatch:
     inputs:
       dry_run:
@@ -37,25 +47,13 @@ permissions:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        python-version: ["3.10", "3.12"]
-    steps:
-      - uses: actions/checkout@v6
+    name: Test
+    uses: ./.github/workflows/ci.yml
 
-      - name: Setup CI
-        uses: ./.github/actions/setup-ci
-        with:
-          python_version: ${{ matrix.python-version }}
-          install_graphviz: "true"
-
-      - name: Run full test gate
-        run: task --output prefixed test
-
-  release:
+  bump:
+    name: Bump and Tag
     needs: test
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -160,14 +158,21 @@ jobs:
         run: git push --atomic origin "HEAD:refs/heads/$BRANCH" "refs/tags/$TAG"
 
   publish:
-    needs: release
-    if: ${{ !inputs.dry_run }}
+    name: Publish to PyPI
+    needs: [test, bump]
+    # Tag push: bump is skipped, publish the pushed tag.
+    # Button: publish the tag bump created, unless dry run.
+    if: >-
+      always() && needs.test.result == 'success' && (
+        github.event_name == 'push' ||
+        (needs.bump.result == 'success' && !inputs.dry_run)
+      )
     runs-on: ubuntu-latest
     environment: pypi
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: ${{ needs.release.outputs.tag }}
+          ref: ${{ needs.bump.outputs.tag || github.ref }}
 
       - name: Setup CI
         uses: ./.github/actions/setup-ci
