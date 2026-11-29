@@ -182,6 +182,11 @@ def colors_enabled(*, clak_colors=None, env=None) -> bool:
     return bool(clak_colors)
 
 
+def view_colors_enabled(*, stdout_tty, clak_colors=None, env=None) -> bool:
+    """Whether views may emit ANSI: global kill switches and a TTY stdout."""
+    return bool(stdout_tty) and colors_enabled(clak_colors=clak_colors, env=env)
+
+
 def stream_isatty(stream) -> bool:
     """``stream.isatty()`` that tolerates missing, closed or fake streams."""
     try:

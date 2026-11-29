@@ -6,7 +6,7 @@ from collections.abc import Mapping, Sequence
 from typing import NamedTuple
 
 from clak.runtime.rich_style import render_markup_text
-from clak.runtime.settings import color_backend_uses_rich
+from clak.runtime.settings import color_backend_uses_rich, view_colors_enabled
 from clak.views.base import (
     DEFAULT_FORMAT_SCOPE,
     FORMAT_SCOPES,
@@ -244,11 +244,16 @@ class CompositeView(ClakView):
 
         # A "terminal" width with an explicit budget is how a table is told to
         # use exactly *target* columns, whether or not stdout is a TTY.
+        # The override must not turn colors on for piped output.
         return {
             **settings,
             "width": "terminal",
             "term_width": target,
             "stdout_tty": True,
+            "clak_colors": view_colors_enabled(
+                stdout_tty=settings.get("stdout_tty"),
+                clak_colors=settings.get("clak_colors"),
+            ),
         }
 
     def _render_envelope(self, sections, settings, primary_name, fmt):

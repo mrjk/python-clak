@@ -8,7 +8,7 @@ from clak.runtime.rich_style import (
     resolve_syntax_theme,
     syntax_kwargs,
 )
-from clak.runtime.settings import resolve_color_backend
+from clak.runtime.settings import resolve_color_backend, view_colors_enabled
 from clak.views.base import (
     TEXT_FORMATS,
     ClakView,
@@ -223,7 +223,10 @@ class MarkdownView(_MarkupView):
     instance_settings = ("theme",)
 
     def render_markup(self, text, settings):
-        if resolve_color_backend() == "none":
+        if resolve_color_backend() == "none" or not view_colors_enabled(
+            stdout_tty=settings.get("stdout_tty"),
+            clak_colors=settings.get("clak_colors"),
+        ):
             return _wrap_text(text, **settings)
         return render_markdown_text(text, **settings)
 

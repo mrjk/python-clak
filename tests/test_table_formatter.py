@@ -776,3 +776,13 @@ def test_cell_sort_key_ignores_unicode_digits():
     assert _cell_sort_key("12") == (0, 12)
     assert _cell_sort_key("-3") == (0, -3)
     assert _cell_sort_key("²")[0] == 1  # not an int: sorts as text
+
+
+def test_table_piped_has_no_ansi(monkeypatch):
+    pytest.importorskip("prettytable.colortable")
+    use_settings(monkeypatch, colors=True)
+    data = [{"name": "web", "note": "x"}]
+    piped = TableListFormatter().render(data, expand_keys=True, stdout_tty=False)
+    assert "\x1b" not in piped
+    tty = TableListFormatter().render(data, expand_keys=True, stdout_tty=True)
+    assert "\x1b" in tty

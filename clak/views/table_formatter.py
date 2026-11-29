@@ -17,7 +17,7 @@ from collections.abc import Mapping, Sequence
 
 from clak._optional import optional
 from clak.common import replace_tabs
-from clak.runtime.settings import ClakSettings
+from clak.runtime.settings import ClakSettings, view_colors_enabled
 from clak.views.base import (
     DEFAULT_WIDTH_MODE,
     DEFAULT_WRAP_MODE,
@@ -36,14 +36,17 @@ from clak.views.columns import (
 from clak.views.serialize import dump, dump_csv, dump_yaml
 
 
-def _new_table():
-    """A PrettyTable, or a ColorTable when Clak colors are enabled.
+def _new_table(colors=None):
+    """A PrettyTable, or a ColorTable when colors are enabled.
+
+    *colors* is the resolved decision (kill switches and TTY); ``None`` falls
+    back to ``ClakSettings.current().colors`` alone.
 
     Chosen at render time so ``ClakSettings.set_current()`` is honored.
     ColorTable uses colorama, which patches stdout/stderr and appends a reset
     code to each line: never use it when colors are off (regression tests).
     """
-    if ClakSettings.current().colors:
+    if ClakSettings.current().colors if colors is None else colors:
         try:
             from prettytable.colortable import ColorTable, Themes
 
@@ -290,6 +293,7 @@ class _TableFormatter(ABC):
         wrap_min = _view_options.pop("wrap_min", None)
         term_width = _view_options.pop("term_width", None)
         stdout_tty = _view_options.pop("stdout_tty", None)
+        clak_colors = _view_options.pop("clak_colors", None)
         yaml_cells = _view_options.pop("yaml_cells", True)
 
         # YAML cells are a display aid: never applied to yaml/json/csv output
@@ -309,7 +313,9 @@ class _TableFormatter(ABC):
         if fmt != "view":
             return format_structured(data_table, headers, fmt)
 
-        table = _new_table()
+        table = _new_table(
+            view_colors_enabled(stdout_tty=stdout_tty, clak_colors=clak_colors)
+        )
         table.field_names = headers
         table.align = "l"
         for line in data_table:
