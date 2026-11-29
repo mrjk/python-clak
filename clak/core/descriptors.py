@@ -120,7 +120,7 @@ class ArgParseItem(_Fn):
     def destination(self, value):
         self._destination = value
 
-    def _get_best_dest(self) -> str:
+    def _get_best_dest(self) -> str | None:
         "Get the best destination name for this argument"
         if self._destination is not None:
             return self._destination

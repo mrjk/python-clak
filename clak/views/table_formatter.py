@@ -347,7 +347,7 @@ class _TableFormatter(ABC):
                 )
 
     @abstractmethod
-    def process_table(self, data):
+    def process_table(self, data, **kwargs):
         "Process table data"
         raise NotImplementedError("Subclass must implement this method")
 
@@ -419,15 +419,17 @@ class TableShowFormatter(_TableFormatter):
 
         if not isinstance(add_index, bool):
             raise TypeError(f"add_index must be a bool, got {type(add_index).__name__}")
+        if columns is None:
+            raise TypeError(f"Cannot build an item view from {type(data).__name__}")
         ret = []
         for key in columns:
             try:
                 # ret.append([key, data[key]])
                 value = data[key]
             except (IndexError, KeyError, TypeError):
-                choices = ", ".join(str(choice) for choice in choices)
+                choices_str = ", ".join(str(choice) for choice in choices or [])
                 raise KeyError(
-                    f"Key {key} not found in data, choices: {choices}"
+                    f"Key {key} not found in data, choices: {choices_str}"
                 ) from None
 
             if remove_tabs is not False:
@@ -534,8 +536,8 @@ class TableListFormatter(_TableFormatter):
                     columns = _resolve_item_columns(value, columns)
                     _process_expanded_item(idx, value, columns)
 
-            if expand_keys and add_index:
-                columns = ["Index"] + columns
+            if expand_keys and add_index and columns is not None:
+                columns = ["Index"] + list(columns)
 
         elif isinstance(data, Sequence):
             for idx, value in enumerate(data):
@@ -548,8 +550,8 @@ class TableListFormatter(_TableFormatter):
                     columns = _resolve_item_columns(value, columns)
                     _process_expanded_item(idx, value, columns)
 
-            if expand_keys and add_index:
-                columns = ["Index"] + columns
+            if expand_keys and add_index and columns is not None:
+                columns = ["Index"] + list(columns)
 
         else:
             raise ValueError(

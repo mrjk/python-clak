@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from typing import Any, Sequence
 
-from .base import UIComponent
 from .flow import ContinuePrompt, WaitSpinner
 from .policy import UIPolicy
 from .prompt import ChoicePrompt, ConfirmPrompt, TextPrompt
@@ -21,7 +20,7 @@ class UISession:
         opts = {**self.component_kwargs, "policy": self.policy, **kwargs}
         return cls(*args, **opts)
 
-    def _run(self, component: UIComponent) -> Any:
+    def _run(self, component: Any) -> Any:
         """Run ``component.ask()``. Subclasses may translate exceptions."""
         return component.ask()
 

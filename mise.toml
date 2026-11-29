@@ -12,3 +12,5 @@ shellcheck = "0.10.0"
 # Make uv use the mise-pinned interpreter instead of downloading its own.
 UV_PYTHON = "{{ get_env(name='PYTHON_VERSION', default='3.12') }}"
 UV_PYTHON_PREFERENCE = "only-system"
+
+_.path = ".venv/bin"
