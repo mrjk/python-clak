@@ -356,8 +356,8 @@ class _ViewMixinBase:
             return f"{base} Available: {available}"
         return f"{base}. Available: {available}"
 
-    def _skip_argument_names(self) -> set[str]:
-        return _ALL_VIEW_OPTION_NAMES - self._enabled_view_options()
+    def _skip_argument_names(self) -> frozenset[str]:
+        return _ALL_VIEW_OPTION_NAMES - frozenset(self._enabled_view_options())
 
     def _prepare_argument(self, key: str, arg: Argument) -> Argument:
         arg = super()._prepare_argument(key, arg)

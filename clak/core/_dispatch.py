@@ -30,7 +30,7 @@ class Dispatcher:
 
     def parse_args(
         self, args: str | list[str] | dict[str, Any] | None = None
-    ) -> argparse.Namespace:
+    ) -> argparse.Namespace | dict[str, Any]:
         """Parse command line arguments.
 
         Args:
@@ -80,8 +80,8 @@ class Dispatcher:
 
         error = None
         try:
-            args = self.parse_args(args)
-            args = args.__dict__
+            parsed = self.parse_args(args)
+            args = parsed if isinstance(parsed, dict) else parsed.__dict__
         except argparse.ArgumentError as err:
             # Parsing failed: args dict is unavailable, so sniff raw argv
             raw = args if isinstance(args, list) else sys.argv[1:]
@@ -114,6 +114,7 @@ class Dispatcher:
                 # Imported here: core does not depend on views at import time.
                 from clak.views.base import render_result
 
+                assert self.ctx is not None  # set by cli_execute
                 render_result(data, cli_leaf, self.ctx.view_settings)
 
                 return data
