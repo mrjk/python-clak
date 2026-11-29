@@ -521,8 +521,9 @@ def usage_text(node, visible=None, hidden_items=()) -> str:
     """
     parser = node.parser
     head = node.help_layout.strings.usage
-    if parser.usage is not None:
-        return f"{head} {parser.usage % {'prog': parser.prog}}\n"
+    custom = getattr(parser, "clak_usage", parser.usage)
+    if custom is not None:
+        return f"{head} {custom % {'prog': parser.prog}}\n"
     if visible is None:
         visible = [i for i in node.help_args if not i.is_hidden()]
     flags = [i for i in visible if i.option_strings]

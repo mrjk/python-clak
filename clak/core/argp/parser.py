@@ -33,11 +33,19 @@ class ArgumentParser(argparse.ArgumentParser):
         else:
             kwargs.pop("color", None)
         super().__init__(*args, **kwargs)
+        self._usage_before_intermixed: Any = None
         self.clak_instance: Any = clak_instance
         self.parse_intermixed: bool = parse_intermixed
         self._intermixed_reentrant = False
         self.clak_help_renderer: Any = None
         self._validating_action = False
+
+    @property
+    def clak_usage(self) -> str | None:
+        """User-provided usage; argparse < 3.12 overwrites ``usage`` while
+        parsing intermixed args (so ``-h`` there would see its own text)."""
+        saved = self._usage_before_intermixed
+        return self.usage if saved is None else saved[0]
 
     def add_argument(self, *args, **kwargs):
         # argparse builds a HelpFormatter per call only to validate the
@@ -127,10 +135,12 @@ class ArgumentParser(argparse.ArgumentParser):
         try:
             if self._use_intermixed():
                 self._intermixed_reentrant = True
+                self._usage_before_intermixed = (self.usage,)
                 try:
                     return super().parse_known_intermixed_args(args, namespace)
                 finally:
                     self._intermixed_reentrant = False
+                    self._usage_before_intermixed = None
             return super().parse_known_args(args, namespace)
         except argparse.ArgumentError as err:
             if getattr(err, "clak_parser", None) is None:
