@@ -153,7 +153,7 @@ All views are importable from `clak.views`.
 
 | View | Payload | Settings (default) | Extra dependency |
 | --- | --- | --- | --- |
-| `ClakView` | - | Base class: holds `payload` and `settings`, merges `settings_default` < constructor settings < `render()` settings. | - |
+| `ClakView` | - | Base class: holds `payload` and `settings`, merges `settings_default` < constructor settings < call settings (`effective_settings()`). `to_string()` returns the text, `emit()` prints and returns it, `render(stdout=True)` is the historical form of both. | - |
 | `TableView` | - | Base of Show and List: `columns` (None), `width` (`fit`), `wrap` (`last`), `wrap_min` (None), `format` (`view`), `sort_columns` (None), `sort_mode` (`asc`), `add_index` (None) | - |
 | `ShowView` | one dict or sequence (key/value table) | TableView settings, `add_index` (`True`) | YAML for `format=yaml` |
 | `ListView` | list or dict of rows | TableView settings, `expand_keys` (`True`), `add_index` (None) | YAML for `format=yaml` |

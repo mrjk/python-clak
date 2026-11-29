@@ -353,10 +353,9 @@ class LoggingOptMixin:
     def select_user_config(self, user_config, req=0):
         "Select user config from requested level"
         max_level = len(user_config) - 1
-        if not isinstance(req, int) or req < 0 or req > max_level:
-            raise ClakAppError(
-                f"Verbosity must be between 0 and {max_level}, got {req}"
-            )
+        if not isinstance(req, int) or req < 0:
+            raise ClakAppError(f"Verbosity must be a non-negative integer, got {req!r}")
+        req = min(req, max_level)  # extra -v beyond the last tier: stay at max
 
         req_config = {}
         for idx, logger_config in enumerate(user_config):

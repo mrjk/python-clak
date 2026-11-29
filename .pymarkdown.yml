@@ -20,4 +20,5 @@ plugins:
   md007:
     indent: 4
   md024:
+    enabled: false
     siblings_only: true

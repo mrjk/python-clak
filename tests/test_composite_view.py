@@ -332,3 +332,102 @@ def test_composite_view_fit_equalizes_tables_within_terminal():
     borders = [line for line in strip_ansi(out).splitlines() if line.startswith("+")]
     assert borders
     assert {len(line) for line in borders} == {60}
+
+
+# Section protocol (views describe themselves to the composite)
+# ==============================
+
+
+def test_section_is_a_named_tuple_and_still_unpacks():
+    from clak.views.composite import Section, normalize_sections
+
+    (section,) = normalize_sections([("users", ListView([{"a": 1}]), {"title": "T"})])
+    name, view, meta = section
+    assert isinstance(section, Section)
+    assert (name, section.name, meta["title"]) == ("users", "users", "T")
+    assert section.view is view
+
+
+def test_subclass_view_participates_without_registration():
+    from clak.views import CompositeView
+
+    class Users(ListView):
+        section_kind = "users"
+
+    out = CompositeView([("users", Users([{"a": 1}])), ("note", RawView("hi"))]).render(
+        format="json", format_scope="all", stdout=False
+    )
+    kinds = [s["kind"] for s in json.loads(out)["sections"]]
+    assert kinds == ["users", "raw"]
+
+
+def test_custom_view_hooks_control_composite_settings():
+    from clak.views import CompositeView
+
+    seen = {}
+
+    class Probe(RawView):
+        section_shared_keys = frozenset({"line_length", "custom"})
+
+        def to_text(self, payload, settings):
+            seen.update(settings)
+            return "x"
+
+    CompositeView([Probe("t")]).render(
+        format="view", line_length=40, custom=1, width="content", stdout=False
+    )
+    assert seen["line_length"] == 40 and seen["custom"] == 1
+    assert "width" not in seen or seen["width"] != "content"
+
+
+def test_composite_line_length_reaches_text_sections():
+    from clak.views import CompositeView
+
+    text = "word " * 40
+    out = CompositeView([RawView(text)]).render(
+        line_length=30, term_width=200, stdout_tty=True, stdout=False
+    )
+    assert max(len(line) for line in out.splitlines()) <= 30
+
+
+def test_composite_invalid_markup_in_title_renders_literally(monkeypatch):
+    pytest.importorskip("rich")
+    from clak.runtime.settings import CLAK_COLOR_BACKEND_ENV
+    from clak.views import CompositeView
+    from clak.views.base import strip_ansi
+
+    monkeypatch.setenv(CLAK_COLOR_BACKEND_ENV, "auto")
+    out = CompositeView(
+        [("a", ListView([{"n": 1}]), {"title": "Results [/x]"})], width="min"
+    ).render(stdout=False)
+    assert "Results [/x]" in strip_ansi(out)
+
+
+@pytest.mark.parametrize("alias", ["table", "view"])
+def test_composite_format_alias_is_accepted(alias):
+    from clak.views import CompositeView
+
+    out = CompositeView([("a", ListView([{"n": 1}]), {})], format=alias).render(
+        stdout=False
+    )
+    assert "n" in out
+
+
+def test_composite_format_without_section_support_is_rejected():
+    from clak.views import CompositeView
+    from clak.views.formatters import FORMATTERS, Formatter, register_formatter
+
+    class Odd(Formatter):
+        name = "odd"
+
+        def emit(self, data, settings):
+            return "odd"
+
+    register_formatter(Odd())
+    try:
+        with pytest.raises(ValueError, match="cannot render sections"):
+            CompositeView([("a", ListView([{"n": 1}]), {})], format="odd").render(
+                stdout=False
+            )
+    finally:
+        FORMATTERS.pop("odd", None)

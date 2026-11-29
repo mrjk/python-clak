@@ -230,23 +230,33 @@ def _cell_sort_key(value):
     if isinstance(value, (int, float)):
         return (0, value)
     text = "" if value is None else str(value)
-    if text.isdigit() or (text.startswith("-") and text[1:].isdigit()):
+    digits = text[1:] if text.startswith("-") else text
+    if digits.isascii() and digits.isdigit():
         return (0, int(text))
     return (1, text.lower())
+
+
+def sort_row_order(rows, headers, sort_columns, sort_mode="asc"):
+    """Row positions of *rows* in sorted order (stable; empty spec: identity)."""
+    if not sort_columns or not rows:
+        return list(range(len(rows)))
+
+    reverse = normalize_sort_mode(sort_mode)
+    indexes = [resolve_column_index(col, headers) for col in sort_columns]
+
+    def key_fn(pos):
+        row = rows[pos]
+        return [_cell_sort_key(row[idx] if idx < len(row) else "") for idx in indexes]
+
+    return sorted(range(len(rows)), key=key_fn, reverse=reverse)
 
 
 def sort_table_rows(rows, headers, sort_columns, sort_mode="asc"):
     """Sort tabular rows by one or more header names or indexes."""
     if not sort_columns or not rows:
         return rows
-
-    reverse = normalize_sort_mode(sort_mode)
-    indexes = [resolve_column_index(col, headers) for col in sort_columns]
-
-    def key_fn(row):
-        return [_cell_sort_key(row[idx] if idx < len(row) else "") for idx in indexes]
-
-    return sorted(rows, key=key_fn, reverse=reverse)
+    order = sort_row_order(rows, headers, sort_columns, sort_mode)
+    return [rows[pos] for pos in order]
 
 
 def default_sort_columns(headers):

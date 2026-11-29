@@ -2,52 +2,39 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
-
-from clak.views.base import (
-    DEFAULT_WIDTH_MODE,
-    DEFAULT_WRAP_MODE,
-    OUTPUT_FORMATS,
-    ClakView,
-)
-from clak.views.columns import (
-    default_sort_columns,
-    resolve_column_keys,
-    sort_table_rows,
-)
-from clak.views.serialize import dump
-from clak.views.table_formatter import (
-    TableListFormatter,
-    TableShowFormatter,
-    format_structured,
-)
+from clak.views.base import OUTPUT_FORMATS, ClakView
+from clak.views.dataset import DEFAULT_COLUMN_SCAN, Dataset, ViewDataError
+from clak.views.formatters import render_payload
+from clak.views.settings import ListSettings, ShowSettings, TableSettings
 
 
 def _project_item_columns(item, columns):
     """Keep original values while projecting selected columns on one row."""
-    if isinstance(item, Mapping):
-        keys = resolve_column_keys(columns, list(item.keys()), strict_names=False)
-        return {key: item[key] for key in keys if key in item}
-    if isinstance(item, Sequence) and not isinstance(item, (str, bytes)):
-        keys = resolve_column_keys(columns, list(range(len(item))))
-        return [item[key] for key in keys if isinstance(key, int) and key < len(item)]
-    return item
+    try:
+        dataset = Dataset.from_payload(item, "one")
+    except ViewDataError:
+        return item  # not tabular (scalar): nothing to project
+    return dataset.select(
+        columns, strict_names=dataset.row_type != "sequence"
+    ).to_payload()
 
 
-def _project_list_columns(payload, columns):
+def _list_dataset(payload, column_scan):
+    """Dataset of a list payload, or None when it is not tabular (legacy passthrough)."""
+    try:
+        dataset = Dataset.from_payload(payload, "list", column_scan)
+    except ViewDataError:
+        return None
+    return None if dataset.row_type == "scalar" else dataset
+
+
+def _project_list_columns(payload, columns, column_scan=DEFAULT_COLUMN_SCAN):
     """Project columns onto list/dict payloads without table display adapts."""
-    if columns is None:
+    dataset = _list_dataset(payload, column_scan)
+    if columns is None or dataset is None or not dataset.rows:
         return payload
-
-    if isinstance(payload, Mapping):
-        return {
-            key: _project_item_columns(item, columns) for key, item in payload.items()
-        }
-
-    if isinstance(payload, Sequence) and not isinstance(payload, (str, bytes)):
-        return [_project_item_columns(item, columns) for item in payload]
-
-    return payload
+    strict = dataset.row_type != "mapping"
+    return dataset.select(columns, strict_names=strict).to_payload()
 
 
 def format_show_payload(
@@ -58,50 +45,18 @@ def format_show_payload(
     sort_mode="asc",
     add_index=True,
 ):
-    """Render a single show payload as yaml, json, or csv.
-
-    Sort is applied before serialization (same column rules as the table path).
-    """
+    """Render a single show payload as yaml, json, or csv."""
     if fmt not in OUTPUT_FORMATS - {"view"}:
         raise ValueError(
             f"Unsupported format {fmt!r}, choose one of: {sorted(OUTPUT_FORMATS)}"
         )
-
-    if fmt == "csv":
-        rows, headers = TableShowFormatter().process_table(
-            payload, columns=columns, add_index=add_index
-        )
-        if sort_columns is None and headers:
-            sort_columns = default_sort_columns(headers)
-        if sort_columns:
-            rows = sort_table_rows(rows, headers, sort_columns, sort_mode=sort_mode)
-        return format_structured(rows, headers, "csv")
-
-    # json / yaml: project original values, then reorder by sort
-    if columns is not None:
-        payload = _project_item_columns(payload, columns)
-    payload = _sort_show_payload(payload, sort_columns, sort_mode)
-    return dump(payload, fmt)
-
-
-def _sort_show_payload(payload, sort_columns=None, sort_mode="asc"):
-    """Reorder a show mapping/sequence using table sort rules (Key/Value rows)."""
-    rows, headers = TableShowFormatter().process_table(
-        payload, columns=None, add_index=True, remove_tabs=False
-    )
-    if not rows:
-        return payload
-    if sort_columns is None:
-        sort_columns = default_sort_columns(headers)
-    if not sort_columns:
-        return payload
-    rows = sort_table_rows(rows, headers, sort_columns, sort_mode=sort_mode)
-    if isinstance(payload, Mapping):
-        return {row[0]: payload[row[0]] for row in rows if row[0] in payload}
-    if isinstance(payload, Sequence) and not isinstance(payload, (str, bytes)):
-        # Index column is original position; Value is the element
-        return [payload[row[0]] for row in rows if isinstance(row[0], int)]
-    return payload
+    settings = {
+        "columns": columns,
+        "sort_columns": sort_columns,
+        "sort_mode": sort_mode,
+        "add_index": add_index,
+    }
+    return render_payload(payload, "one", fmt, settings)
 
 
 def format_list_payload(
@@ -110,149 +65,93 @@ def format_list_payload(
     columns=None,
     sort_columns=None,
     sort_mode="asc",
+    column_scan=DEFAULT_COLUMN_SCAN,
 ):
     """Render a list payload as yaml or json with original values.
 
     Unlike the table path, this does not fill missing cells with ``"-"``,
     strip tabs, add Index columns, or otherwise adapt values for display.
     Sort is applied to the projected payload before serialization.
+    Non-tabular payloads (e.g. a list of scalars) are dumped as-is.
     """
     if fmt not in {"json", "yaml"}:
         raise ValueError(f"Unsupported format {fmt!r}, choose one of: ['json', 'yaml']")
-
-    projected = _project_list_columns(payload, columns)
-    projected = _sort_list_payload(projected, sort_columns, sort_mode)
-    return dump(projected, fmt)
-
-
-def _sorted_mapping_order(items, sort_columns, sort_mode):
-    """Row indexes of mapping *items* in sorted order, or None if unsorted."""
-    headers = list(items[0].keys())
-    if sort_columns is None:
-        sort_columns = default_sort_columns(headers)
-    if not sort_columns:
-        return None
-    indexed = [
-        [idx] + [item.get(header, "") for header in headers]
-        for idx, item in enumerate(items)
-    ]
-    sorted_indexed = sort_table_rows(
-        indexed,
-        ["__idx__"] + headers,
-        _remap_sort_cols_after_index(sort_columns),
-        sort_mode=sort_mode,
-    )
-    return [row[0] for row in sorted_indexed]
-
-
-def _sort_mapping_payload(payload, sort_columns, sort_mode):
-    """Sort a dict-of-row-mappings; preserve key association."""
-    keys = list(payload.keys())
-    values = list(payload.values())
-    if not values or not isinstance(values[0], Mapping):
-        return payload
-    order = _sorted_mapping_order(values, sort_columns, sort_mode)
-    if order is None:
-        return payload
-    return {keys[i]: values[i] for i in order}
-
-
-def _sort_sequence_payload(payload, sort_columns, sort_mode):
-    """Sort a sequence of rows (mappings or sequences)."""
-    if not payload:
-        return payload
-    first = payload[0]
-    if isinstance(first, Mapping):
-        items = list(payload)
-        order = _sorted_mapping_order(items, sort_columns, sort_mode)
-        return items if order is None else [items[i] for i in order]
-    if isinstance(first, Sequence) and not isinstance(first, (str, bytes)):
-        headers = list(range(len(first)))
-        if sort_columns is None:
-            sort_columns = default_sort_columns(headers)
-        if not sort_columns:
-            return payload
-        rows = [list(item) for item in payload]
-        return sort_table_rows(rows, headers, sort_columns, sort_mode=sort_mode)
-    return payload
-
-
-def _sort_list_payload(payload, sort_columns=None, sort_mode="asc"):
-    """Sort a list/dict-of-rows payload by column specs."""
-    if isinstance(payload, Mapping):
-        return _sort_mapping_payload(payload, sort_columns, sort_mode)
-    if isinstance(payload, Sequence) and not isinstance(payload, (str, bytes)):
-        return _sort_sequence_payload(payload, sort_columns, sort_mode)
-    return payload
-
-
-def _remap_sort_cols_after_index(sort_columns):
-    """Shift 1-based positive indexes by +1 when a leading index column is present."""
-    remapped = []
-    for col in sort_columns:
-        if isinstance(col, int) and col > 0:
-            remapped.append(col + 1)
-        else:
-            remapped.append(col)
-    return remapped
+    settings = {
+        "columns": columns,
+        "sort_columns": sort_columns,
+        "sort_mode": sort_mode,
+    }
+    return render_payload(payload, "list", fmt, settings, column_scan)
 
 
 class TableView(ClakView):
     "Table view base: shared settings for Show and List"
 
-    settings_default = {
-        "columns": None,
-        "width": DEFAULT_WIDTH_MODE,
-        "wrap": DEFAULT_WRAP_MODE,
-        "wrap_min": None,
-        "format": "view",
-        "sort_columns": None,
-        "sort_mode": "asc",
-        "add_index": None,
-        "yaml_cells": True,
-    }
+    settings_class = TableSettings
+    kind = None  # "list" or "one"
+    tabular = True
+    # Forwarded to every table section / to the primary section only.
+    section_all_keys = frozenset({"yaml_cells"})
+    section_primary_keys = frozenset(
+        {"columns", "sort_columns", "sort_mode", "add_index"}
+    )
+    column_scan = DEFAULT_COLUMN_SCAN
+
+    def section_settings(self, settings, *, primary, fmt=None):
+        child = super().section_settings(settings, primary=primary, fmt=fmt)
+        for key in self.section_all_keys & settings.keys():
+            child[key] = settings[key]
+        if primary:
+            for key in self.section_primary_keys & settings.keys():
+                value = settings[key]
+                # A show table needs a bool; the composite default is None.
+                if (
+                    key == "add_index"
+                    and self.kind == "one"
+                    and not isinstance(value, bool)
+                ):
+                    continue
+                child[key] = value
+        return child
+
+    def section_export(self, settings, *, primary):
+        columns = settings.get("columns") if primary else None
+        if columns is None:
+            return self.payload
+        if self.kind == "list":
+            return _project_list_columns(self.payload, columns, self.column_scan)
+        return _project_item_columns(self.payload, columns)
+
+    def section_csv(self, settings, *, primary):
+        child = self.section_settings(settings, primary=primary, fmt="csv")
+        return self.to_string(**child).rstrip("\n")
 
 
 class ShowView(TableView):
     "Render show data"
 
-    settings_default = {
-        **TableView.settings_default,
-        "add_index": True,
-    }
+    settings_class = ShowSettings
+    kind = "one"
+    section_kind = "show"
 
     def to_text(self, payload, settings):
         fmt = settings.pop("format", None) or "view"
-        if fmt == "view":
-            return TableShowFormatter().render(payload, **settings)
-        add_index = settings.get("add_index")
-        return format_show_payload(
-            payload,
-            fmt,
-            columns=settings.get("columns"),
-            sort_columns=settings.get("sort_columns"),
-            sort_mode=settings.get("sort_mode") or "asc",
-            add_index=add_index if isinstance(add_index, bool) else True,
-        )
+        return render_payload(payload, self.kind, fmt, settings)
 
 
 class ListView(TableView):
-    "Render list data"
+    """Render list data.
 
-    settings_default = {
-        **TableView.settings_default,
-        "expand_keys": True,
-        "add_index": None,
-    }
+    ``column_scan`` is a developer knob (class attribute, not a CLI setting):
+    ``union`` (default) takes columns from every row, ``first`` is the legacy
+    first-row-only behavior.
+    """
+
+    settings_class = ListSettings
+    kind = "list"
+    section_kind = "list"
+    section_primary_keys = TableView.section_primary_keys | {"expand_keys"}
 
     def to_text(self, payload, settings):
         fmt = settings.pop("format", None) or "view"
-        if fmt in {"yaml", "json"}:
-            return format_list_payload(
-                payload,
-                fmt,
-                columns=settings.get("columns"),
-                sort_columns=settings.get("sort_columns"),
-                sort_mode=settings.get("sort_mode") or "asc",
-            )
-        return TableListFormatter().render(payload, format=fmt, **settings)
+        return render_payload(payload, self.kind, fmt, settings, self.column_scan)

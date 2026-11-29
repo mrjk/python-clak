@@ -1,10 +1,13 @@
 """View mixins for automatic CLI rendering and view options.
 
-Every view option is declared once as a :class:`ViewOption` (flag, help,
-CLI parser, ``Meta.view_<name>`` normalizer). A mixin lists the options it
-adds in ``_view_options``; the ``--flag`` Argument and the
-``meta__config__view_<name>`` declaration are generated from it, and
-settings collection iterates the same registry.
+Every view option is declared once, as a field of a typed settings class
+(:mod:`clak.views.settings`), and exposed here as a :class:`ViewOption` (flag,
+help, CLI parser, ``Meta.view_<name>`` normalizer). A concrete mixin only
+names its view (``view = ListView``): its options and ``Meta.cli_view`` are
+derived from ``view.settings_class``. The ``--flag`` Argument and the
+``meta__config__view_<name>`` declaration are generated from them, and
+settings collection iterates the same registry. Point ``view`` at your own
+``ClakView`` subclass to get a mixin for it.
 
 Option layers (mirror ClakView hierarchy):
 
@@ -47,10 +50,6 @@ from typing import Any, Callable, Mapping
 
 from clak.core.descriptors import Argument, MetaSetting
 from clak.views import (
-    DATA_FORMATS,
-    FORMAT_SCOPES,
-    TEXT_FORMATS,
-    WIDTH_MODES,
     DataView,
     ListView,
     MarkdownView,
@@ -59,15 +58,14 @@ from clak.views import (
     RstView,
     ShowView,
 )
-from clak.views.base import normalize_width_mode, parse_line_length
-from clak.views.columns import (
-    normalize_columns,
-    normalize_sort_columns,
-    normalize_wrap,
-    normalize_wrap_min,
-    parse_columns,
-    parse_sort_columns,
-    parse_wrap,
+from clak.views.columns import normalize_wrap_min
+from clak.views.settings import (
+    CompositeSettings,
+    DataSettings,
+    ListSettings,
+    MarkupSettings,
+    TableSettings,
+    TextSettings,
 )
 
 logger = logging.getLogger(__name__)
@@ -117,146 +115,44 @@ class ViewOption:
         )
 
 
-_COLUMN_SPEC = "(string, int index, or sequence; same syntax as --{flag})"
+def _option(settings_cls, name: str) -> ViewOption:
+    """Build the :class:`ViewOption` of a settings field from its metadata."""
+    meta = settings_cls.declared()[name].metadata
+    return ViewOption(
+        name,
+        help=meta["help"],
+        meta_help=meta["meta_help"],
+        arg_kwargs=meta["flag"],
+        parse=meta["parse"],
+        normalize=meta["normalize"],
+    )
 
-WIDTH = ViewOption(
-    "width",
-    help=(
-        "Table width: content (size to data), fit (shrink if wider than "
-        "terminal), terminal (use terminal width). No wrap when stdout "
-        "is not a TTY."
-    ),
-    meta_help="Default table width: content, fit, or terminal",
-    arg_kwargs={"choices": sorted(WIDTH_MODES)},
-    normalize=normalize_width_mode,
-)
-COLUMNS = ViewOption(
-    "columns",
-    help=(
-        "Comma-separated columns to display (names, 1-based indexes, "
-        "or negatives from end: -1=last)"
-    ),
-    meta_help="Default columns when --columns is unset "
-    + _COLUMN_SPEC.format(flag="columns"),
-    parse=parse_columns,
-    normalize=normalize_columns,
-)
-ADD_INDEX = ViewOption(
-    "add_index",
-    help="Include key/index column in the table",
-    meta_help="Default for --add-index / --no-add-index",
-    arg_kwargs=_BOOL_FLAG,
-)
-YAML_CELLS = ViewOption(
-    "yaml_cells",
-    help="Render list/dict cells as YAML in table view (default: on)",
-    meta_help="Default for --yaml-cells / --no-yaml-cells",
-    arg_kwargs=_BOOL_FLAG,
-)
-TABLE_FORMAT = ViewOption(
-    "format",
-    help="Output format (default: view table)",
-    meta_help="Default output format: view, yaml, json, or csv",
-    arg_kwargs={"choices": ["view", "yaml", "json", "csv"]},
-)
-SORT_COLUMNS = ViewOption(
-    "sort_columns",
-    help=(
-        "Comma-separated columns to sort by (names, 1-based indexes, "
-        "or negatives from end: -1=last). Use --sort-columns=-1,1 when "
-        "values start with '-'."
-    ),
-    meta_help="Default sort columns when --sort-columns is unset "
-    + _COLUMN_SPEC.format(flag="sort-columns"),
-    parse=parse_sort_columns,
-    normalize=normalize_sort_columns,
-)
-SORT_MODE = ViewOption(
-    "sort_mode",
-    help="Sort direction (default: asc)",
-    meta_help="Default sort mode: asc or desc",
-    arg_kwargs={"choices": ["asc", "desc"]},
-)
-WRAP = ViewOption(
-    "wrap",
-    help=(
-        "Flexible table columns: they expand or shrink to the terminal. "
-        "last (rightmost), first (leftmost), all (any column), or "
-        "comma-separated names/indexes in priority order. Use --wrap=-1 "
-        "when the value starts with '-'. Ignored when width is content or "
-        "stdout is not a TTY."
-    ),
-    meta_help=(
-        "Flexible table columns: last, first, all, or column "
-        "names/indexes (same syntax as --columns)"
-    ),
-    arg_kwargs={"metavar": "MODE|COL,..."},
-    parse=parse_wrap,
-    normalize=normalize_wrap,
-)
-EXPAND_KEYS = ViewOption(
-    "expand_keys",
-    help="Expand nested dict items into table columns",
-    meta_help="Default for --expand-keys / --no-expand-keys",
-    arg_kwargs=_BOOL_FLAG,
-)
-LINE_LENGTH = ViewOption(
-    "line_length",
-    help=(
-        "Wrap text at N columns (default 120), terminal, or nowrap. "
-        "No wrap when stdout is not a TTY."
-    ),
-    meta_help="Default text wrap: positive int, terminal, or nowrap",
-    arg_kwargs={"type": parse_line_length, "metavar": "N|terminal|nowrap"},
-    normalize=parse_line_length,
-)
-TEXT_FORMAT = ViewOption(
-    "format",
-    help="Output format: view (rendered) or raw (source). Default: view",
-    meta_help="Default output format: view (rendered) or raw (source)",
-    arg_kwargs={"choices": sorted(TEXT_FORMATS)},
-)
-DATA_FORMAT = ViewOption(
-    "format",
-    help=(
-        "Output format: json or yaml. Default: yaml when PyYAML is installed, else json"
-    ),
-    meta_help="Default data format: json, yaml, or unset for auto",
-    arg_kwargs={"choices": sorted(DATA_FORMATS)},
-)
-COMPACT = ViewOption(
-    "compact",
-    help="Compact JSON (single line). Ignored for YAML. Default: off",
-    meta_help="Default for --compact / --no-compact (JSON only)",
-    arg_kwargs=_BOOL_FLAG,
-)
-COLOR = ViewOption(
-    "color",
-    help=(
-        "Colorize JSON/YAML with rich when available. Default: on for TTY "
-        "when CLAK_COLORS is enabled"
-    ),
-    meta_help="Default for --color / --no-color",
-    arg_kwargs=_BOOL_FLAG,
-)
-ANCHORS = ViewOption(
-    "anchors",
-    help=(
-        "Allow YAML anchors/aliases for shared references. Ignored for "
-        "JSON. Default: on"
-    ),
-    meta_help="Default for --anchors / --no-anchors (YAML only)",
-    arg_kwargs=_BOOL_FLAG,
-)
-FORMAT_SCOPE = ViewOption(
-    "format_scope",
-    help=(
-        "When using CompositeView with machine formats: first (primary "
-        "section only) or all (envelope of every section). Default: first"
-    ),
-    meta_help="Default format scope for CompositeView: first or all",
-    arg_kwargs={"choices": sorted(FORMAT_SCOPES)},
-)
+
+def options_of(settings_cls) -> tuple[ViewOption, ...]:
+    """CLI-exposed options of a settings class (fields declaring ``help``)."""
+    return tuple(
+        _option(settings_cls, name)
+        for name, spec in settings_cls.declared().items()
+        if spec.metadata["help"]
+    )
+
+
+WIDTH = _option(TableSettings, "width")
+COLUMNS = _option(TableSettings, "columns")
+ADD_INDEX = _option(TableSettings, "add_index")
+YAML_CELLS = _option(TableSettings, "yaml_cells")
+TABLE_FORMAT = _option(TableSettings, "format")
+SORT_COLUMNS = _option(TableSettings, "sort_columns")
+SORT_MODE = _option(TableSettings, "sort_mode")
+WRAP = _option(TableSettings, "wrap")
+EXPAND_KEYS = _option(ListSettings, "expand_keys")
+LINE_LENGTH = _option(TextSettings, "line_length")
+TEXT_FORMAT = _option(MarkupSettings, "format")
+DATA_FORMAT = _option(DataSettings, "format")
+COMPACT = _option(DataSettings, "compact")
+COLOR = _option(DataSettings, "color")
+ANCHORS = _option(DataSettings, "anchors")
+FORMAT_SCOPE = _option(CompositeSettings, "format_scope")
 
 # Every declared view option (``*_FORMAT`` share the ``format`` dest).
 VIEW_OPTIONS = (
@@ -306,9 +202,29 @@ class _ViewMixinBase:
         ),
     )
 
+    # Set on a concrete mixin: the view it renders with. Its settings class
+    # then provides ``_view_options`` and ``Meta.cli_view``.
+    view: type | None = None
+    # Extra settings classes whose options are exposed too (no view needed).
+    _view_settings_classes: tuple = ()
+
     def __init_subclass__(cls, **kwargs):
-        """Materialize ``--flag`` Arguments and Meta declarations."""
+        """Derive options from ``view``; materialize Arguments and Meta."""
         super().__init_subclass__(**kwargs)
+        view = vars(cls).get("view")
+        sources = vars(cls).get("_view_settings_classes") or (
+            (view.settings_class,) if view is not None else ()
+        )
+        if view is not None and "meta__cli_view" not in vars(cls):
+            cls.meta__cli_view = view
+        if sources and "_view_options" not in vars(cls):
+            inherited = cls._view_option_map()
+            derived: dict[str, ViewOption] = {}
+            for source in sources:
+                for opt in options_of(source):
+                    if opt.name not in derived and inherited.get(opt.name) != opt:
+                        derived[opt.name] = opt
+            cls._view_options = tuple(derived.values())
         for opt in vars(cls).get("_view_options", ()):
             if opt.name not in vars(cls):
                 setattr(cls, opt.name, opt.argument())
@@ -455,7 +371,7 @@ class ShowViewMixin(TableViewOptMixin):
     Configure exposed flags with ``Meta.view_cli_options``.
     """
 
-    meta__cli_view = ShowView
+    view = ShowView
 
 
 class ListViewMixin(TableViewOptMixin):
@@ -467,8 +383,7 @@ class ListViewMixin(TableViewOptMixin):
     Configure exposed flags with ``Meta.view_cli_options``.
     """
 
-    _view_options = (EXPAND_KEYS,)
-    meta__cli_view = ListView
+    view = ListView
 
 
 class TextLayoutOptMixin(ClakViewOptMixin):
@@ -483,7 +398,7 @@ class PprintViewMixin(TextLayoutOptMixin):
     Adds ``--line-length``. Configure exposed flags with ``Meta.view_cli_options``.
     """
 
-    meta__cli_view = PprintView
+    view = PprintView
 
 
 class TextViewOptMixin(TextLayoutOptMixin):
@@ -498,7 +413,7 @@ class RawViewMixin(TextLayoutOptMixin):
     Adds ``--line-length``. Configure exposed flags with ``Meta.view_cli_options``.
     """
 
-    meta__cli_view = RawView
+    view = RawView
 
 
 class MarkdownViewMixin(TextViewOptMixin):
@@ -510,7 +425,7 @@ class MarkdownViewMixin(TextViewOptMixin):
     """
 
     _uses_syntax_theme = True
-    meta__cli_view = MarkdownView
+    view = MarkdownView
     meta__config__view_syntax_theme = _SYNTAX_THEME_SETTING
 
 
@@ -521,7 +436,7 @@ class RstViewMixin(TextViewOptMixin):
     Configure exposed flags with ``Meta.view_cli_options``.
     """
 
-    meta__cli_view = RstView
+    view = RstView
 
 
 class DataViewMixin(_ViewMixinBase):
@@ -533,9 +448,8 @@ class DataViewMixin(_ViewMixinBase):
     ``ansi_dark``. Configure exposed flags with ``Meta.view_cli_options``.
     """
 
-    _view_options = (DATA_FORMAT, COMPACT, COLOR, ANCHORS)
     _uses_syntax_theme = True
-    meta__cli_view = DataView
+    view = DataView
     meta__config__view_syntax_theme = _SYNTAX_THEME_SETTING
 
 
@@ -552,4 +466,4 @@ class CompositeViewMixin(TextLayoutOptMixin, TableViewOptMixin):
     markdown source is in ``--format-scope all`` envelopes, not ``--format raw``.
     """
 
-    _view_options = (EXPAND_KEYS, FORMAT_SCOPE)
+    _view_settings_classes = (CompositeSettings, TextSettings)

@@ -174,8 +174,12 @@ class FactsInfo:
             if timeout is None:
                 result = fn()
             else:
-                with ThreadPoolExecutor(max_workers=1) as pool:
+                # No ``with`` block: leaving it would join a hung worker.
+                pool = ThreadPoolExecutor(max_workers=1)
+                try:
                     result = pool.submit(fn).result(timeout=timeout)
+                finally:
+                    pool.shutdown(wait=False, cancel_futures=True)
         except FuturesTimeout:
             logger.warning("%s timed out after %ss", what, timeout)
             return fallback

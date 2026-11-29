@@ -82,6 +82,19 @@ def test_validation_errors_are_422(body):
     assert client().post("/users/add", json=body).status_code == 422
 
 
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"name": "bob", "help": True},
+        {"name": "--help"},
+        {"name": "bob", "count": None},
+        {"name": "bob", "work_dir": "/tmp"},
+    ],
+)
+def test_unsafe_bodies_are_422(body):
+    assert client().post("/users/add", json=body).status_code == 422
+
+
 def test_user_error_is_400():
     assert client().post("/boom").status_code == 400
 

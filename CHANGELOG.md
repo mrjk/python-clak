@@ -2,8 +2,46 @@
 
 ## Unreleased
 
+### Fixed
+
+- `CompositeView`: `--line-length` / `view_line_length` now reach the text,
+  pprint, markdown and rst sections (documented, but it was dropped).
+
 ### Added
 
+- Views: `Dataset` (`clak.views.dataset`) is the validated `(columns, rows)`
+  contract (`kind` list/one, `select`, `sort`, `to_payload`); `cli_run` may
+  return a cliff-style `(columns, rows)` tuple. Payload errors raise
+  `ViewDataError` (a `ValueError`). `ListView.column_scan` (`union` default,
+  `first` = legacy first-row columns) is a developer knob.
+- Views: formatter registry (`clak.views.formatters`): `ShowView`/`ListView`
+  normalize their payload to a `Dataset` and emit it with the `format`
+  formatter (`view`/`table`, `json`, `yaml`, `csv`); add more with
+  `register_formatter()`. `ListView.column_scan` now applies to every format,
+  tables included: ragged rows show all columns (`-` for absent cells).
+- Views: `CompositeView` no longer inspects concrete classes. A view
+  describes itself with `section_kind`, `tabular`, `section_shared_keys`,
+  `section_settings()`, `section_export()` and `section_csv()`, so subclasses
+  and custom views work as sections unchanged. Sections are `Section`
+  named tuples (still unpackable).
+- Views: `ClakView.to_string()` (pure) and `emit()` (print + return) next to
+  the historical `render(stdout=...)`; `effective_settings()` is the single
+  place where defaults, constructor and call settings are layered.
+- View mixins: a concrete mixin names its view (`view = ListView`) and gets
+  its CLI options and `Meta.cli_view` from `view.settings_class`; do the same
+  with your own `ClakView` subclass.
+- Views: the table `--format` choices follow the formatter registry, so a
+  formatter added with `register_formatter()` is accepted on the CLI too (even
+  when registered after the parser class is defined).
+- Views: `strict_settings = True` on a view rejects unknown settings keys
+  (`ViewSettingsError`); `settings_extra_keys` lists custom ones. Off by default.
+- Views: rendering a non-tabular payload through the lenient legacy fallback
+  (e.g. a list of scalars as json) emits a `DeprecationWarning`; return rows,
+  a `Dataset` or `(columns, rows)` instead.
+- Views: typed settings (`clak.views.settings`, one dataclass per view family)
+  validate and normalize settings in `render()`; `settings_default` is derived
+  from `ClakView.settings_class` (a hand-written `settings_default` still
+  wins), and the CLI `ViewOption`s are built from the same field metadata.
 - `Meta.help_color` (`True`/`False`, inherited) toggles colored `--help`.
   `Meta.help_formatter = RecursiveHelpFormatter` keeps working as a legacy
   alias; those classes are now plain markers (no longer argparse

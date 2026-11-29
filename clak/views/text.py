@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import textwrap
-
 from clak._optional import require
 from clak.runtime.rich_style import (
     make_rich_console,
@@ -12,12 +10,13 @@ from clak.runtime.rich_style import (
 )
 from clak.runtime.settings import resolve_color_backend
 from clak.views.base import (
-    DEFAULT_LINE_LENGTH,
     TEXT_FORMATS,
     ClakView,
     pformat_truncated,
     resolve_line_length,
+    wrap_lines,
 )
+from clak.views.settings import MarkdownSettings, MarkupSettings, TextSettings
 
 
 def _as_text(payload) -> str:
@@ -38,7 +37,7 @@ def _wrap_text(
     )
     if not wrap or budget is None:
         return text
-    return textwrap.fill(text, width=budget, replace_whitespace=False)
+    return wrap_lines(text, budget)
 
 
 _FG_MARKDOWN_CLS = None
@@ -122,7 +121,7 @@ def render_rst_text(text: str, line_length=None, term_width=None, stdout_tty=Non
     )
     plain = _rst_doctree_to_text(document).strip()
     if wrap and budget is not None:
-        return textwrap.fill(plain, width=budget, replace_whitespace=False)
+        return wrap_lines(plain, budget)
     return plain
 
 
@@ -167,35 +166,38 @@ def _rst_doctree_to_text(node) -> str:
     return walk(node)
 
 
-class PprintView(ClakView):
+class _TextSectionMixin:
+    """Composite protocol of text views: they also take ``line_length``."""
+
+    section_shared_keys = ClakView.section_shared_keys | {"line_length"}
+
+
+class PprintView(_TextSectionMixin, ClakView):
     "Render any payload with pprint"
 
-    settings_default = {
-        "line_length": DEFAULT_LINE_LENGTH,
-    }
+    section_kind = "pprint"
+
+    settings_class = TextSettings
 
     def to_text(self, payload, settings):
         return pformat_truncated(payload, **settings)
 
 
-class RawView(ClakView):
+class RawView(_TextSectionMixin, ClakView):
     "Render payload as plain text"
 
-    settings_default = {
-        "line_length": DEFAULT_LINE_LENGTH,
-    }
+    section_kind = "raw"
+
+    settings_class = TextSettings
 
     def to_text(self, payload, settings):
         return _wrap_text(_as_text(payload), **settings)
 
 
-class _MarkupView(ClakView):
+class _MarkupView(_TextSectionMixin, ClakView):
     """Markup source rendered for the terminal, or raw with ``format=raw``."""
 
-    settings_default = {
-        "line_length": DEFAULT_LINE_LENGTH,
-        "format": "view",
-    }
+    settings_class = MarkupSettings
 
     def to_text(self, payload, settings):
         text = _as_text(payload)
@@ -216,7 +218,8 @@ class _MarkupView(ClakView):
 class MarkdownView(_MarkupView):
     "Render markdown text (or raw source with format=raw)"
 
-    settings_default = {**_MarkupView.settings_default, "theme": None}
+    settings_class = MarkdownSettings
+    section_kind = "markdown"
     instance_settings = ("theme",)
 
     def render_markup(self, text, settings):
@@ -227,6 +230,8 @@ class MarkdownView(_MarkupView):
 
 class RstView(_MarkupView):
     "Render reStructuredText (or raw source with format=raw)"
+
+    section_kind = "rst"
 
     def render_markup(self, text, settings):
         return render_rst_text(text, **settings)

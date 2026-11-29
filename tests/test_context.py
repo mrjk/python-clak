@@ -129,3 +129,29 @@ def test_ctx_argument_name_is_reserved():
     with pytest.raises(TypeError, match="reserved"):
         app = App(parse=False)
         app.cli_execute({"ctx": "x"})
+
+
+def test_cli_parent_is_parent_of_visited_node():
+    seen = {}
+
+    class Leaf(Parser):
+        def cli_run(self, ctx, **_):
+            seen["leaf"] = ctx.cli_parent
+
+    class Grp(Parser):
+        def cli_group(self, ctx, **_):
+            seen["grp"] = ctx.cli_parent
+
+        leaf = Command(Leaf)
+
+    class App(Parser):
+        def cli_group(self, ctx, **_):
+            seen["root"] = ctx.cli_parent
+
+        grp = Command(Grp)
+
+    app = App(parse=False)
+    app.dispatch(["grp", "leaf"])
+    assert seen["root"] is None
+    assert seen["grp"] is not None and seen["grp"].parent is None
+    assert seen["leaf"] is not None and seen["leaf"] is not seen["grp"]

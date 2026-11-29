@@ -34,6 +34,20 @@ def test_confirm():
     assert ConfirmPrompt("ok?", **io_("maybe\nno\n")).ask() is False
 
 
+def test_confirm_dangerous_ignores_default():
+    kw = io_("\nyes\n")
+    assert ConfirmPrompt("rm?", default=True, dangerous=True, **kw).ask() is True
+    assert "explicit" in kw["stderr"].getvalue()
+    assert (
+        ConfirmPrompt("rm?", default=True, dangerous=True, **io_("\nn\n")).ask()
+        is False
+    )
+
+
+def test_choice_rejects_unicode_digits():
+    assert ChoicePrompt("pick", ["a", "b"], **io_("\u00b2\n2\n")).ask() == "b"
+
+
 def test_choice():
     assert ChoicePrompt("pick", ["a", "b"], **io_("2\n")).ask() == "b"
     assert ChoicePrompt("pick", ["a", "b"], **io_("a\n")).ask() == "a"
