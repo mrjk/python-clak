@@ -1,10 +1,13 @@
 """View mixins for automatic CLI rendering and view options.
 
-Every view option is declared once as a :class:`ViewOption` (flag, help,
-CLI parser, ``Meta.view_<name>`` normalizer). A mixin lists the options it
-adds in ``_view_options``; the ``--flag`` Argument and the
-``meta__config__view_<name>`` declaration are generated from it, and
-settings collection iterates the same registry.
+Every view option is declared once, as a field of a typed settings class
+(:mod:`clak.views.settings`), and exposed here as a :class:`ViewOption` (flag,
+help, CLI parser, ``Meta.view_<name>`` normalizer). A concrete mixin only
+names its view (``view = ListView``): its options and ``Meta.cli_view`` are
+derived from ``view.settings_class``. The ``--flag`` Argument and the
+``meta__config__view_<name>`` declaration are generated from them, and
+settings collection iterates the same registry. Point ``view`` at your own
+``ClakView`` subclass to get a mixin for it.
 
 Option layers (mirror ClakView hierarchy):
 
@@ -125,6 +128,15 @@ def _option(settings_cls, name: str) -> ViewOption:
     )
 
 
+def options_of(settings_cls) -> tuple[ViewOption, ...]:
+    """CLI-exposed options of a settings class (fields declaring ``help``)."""
+    return tuple(
+        _option(settings_cls, name)
+        for name, spec in settings_cls.declared().items()
+        if spec.metadata["help"]
+    )
+
+
 WIDTH = _option(TableSettings, "width")
 COLUMNS = _option(TableSettings, "columns")
 ADD_INDEX = _option(TableSettings, "add_index")
@@ -190,9 +202,29 @@ class _ViewMixinBase:
         ),
     )
 
+    # Set on a concrete mixin: the view it renders with. Its settings class
+    # then provides ``_view_options`` and ``Meta.cli_view``.
+    view: type | None = None
+    # Extra settings classes whose options are exposed too (no view needed).
+    _view_settings_classes: tuple = ()
+
     def __init_subclass__(cls, **kwargs):
-        """Materialize ``--flag`` Arguments and Meta declarations."""
+        """Derive options from ``view``; materialize Arguments and Meta."""
         super().__init_subclass__(**kwargs)
+        view = vars(cls).get("view")
+        sources = vars(cls).get("_view_settings_classes") or (
+            (view.settings_class,) if view is not None else ()
+        )
+        if view is not None and "meta__cli_view" not in vars(cls):
+            cls.meta__cli_view = view
+        if sources and "_view_options" not in vars(cls):
+            inherited = cls._view_option_map()
+            derived: dict[str, ViewOption] = {}
+            for source in sources:
+                for opt in options_of(source):
+                    if opt.name not in derived and inherited.get(opt.name) != opt:
+                        derived[opt.name] = opt
+            cls._view_options = tuple(derived.values())
         for opt in vars(cls).get("_view_options", ()):
             if opt.name not in vars(cls):
                 setattr(cls, opt.name, opt.argument())
@@ -339,7 +371,7 @@ class ShowViewMixin(TableViewOptMixin):
     Configure exposed flags with ``Meta.view_cli_options``.
     """
 
-    meta__cli_view = ShowView
+    view = ShowView
 
 
 class ListViewMixin(TableViewOptMixin):
@@ -351,8 +383,7 @@ class ListViewMixin(TableViewOptMixin):
     Configure exposed flags with ``Meta.view_cli_options``.
     """
 
-    _view_options = (EXPAND_KEYS,)
-    meta__cli_view = ListView
+    view = ListView
 
 
 class TextLayoutOptMixin(ClakViewOptMixin):
@@ -367,7 +398,7 @@ class PprintViewMixin(TextLayoutOptMixin):
     Adds ``--line-length``. Configure exposed flags with ``Meta.view_cli_options``.
     """
 
-    meta__cli_view = PprintView
+    view = PprintView
 
 
 class TextViewOptMixin(TextLayoutOptMixin):
@@ -382,7 +413,7 @@ class RawViewMixin(TextLayoutOptMixin):
     Adds ``--line-length``. Configure exposed flags with ``Meta.view_cli_options``.
     """
 
-    meta__cli_view = RawView
+    view = RawView
 
 
 class MarkdownViewMixin(TextViewOptMixin):
@@ -394,7 +425,7 @@ class MarkdownViewMixin(TextViewOptMixin):
     """
 
     _uses_syntax_theme = True
-    meta__cli_view = MarkdownView
+    view = MarkdownView
     meta__config__view_syntax_theme = _SYNTAX_THEME_SETTING
 
 
@@ -405,7 +436,7 @@ class RstViewMixin(TextViewOptMixin):
     Configure exposed flags with ``Meta.view_cli_options``.
     """
 
-    meta__cli_view = RstView
+    view = RstView
 
 
 class DataViewMixin(_ViewMixinBase):
@@ -417,9 +448,8 @@ class DataViewMixin(_ViewMixinBase):
     ``ansi_dark``. Configure exposed flags with ``Meta.view_cli_options``.
     """
 
-    _view_options = (DATA_FORMAT, COMPACT, COLOR, ANCHORS)
     _uses_syntax_theme = True
-    meta__cli_view = DataView
+    view = DataView
     meta__config__view_syntax_theme = _SYNTAX_THEME_SETTING
 
 
@@ -436,4 +466,4 @@ class CompositeViewMixin(TextLayoutOptMixin, TableViewOptMixin):
     markdown source is in ``--format-scope all`` envelopes, not ``--format raw``.
     """
 
-    _view_options = (EXPAND_KEYS, FORMAT_SCOPE)
+    _view_settings_classes = (CompositeSettings, TextSettings)

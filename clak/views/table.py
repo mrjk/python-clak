@@ -124,7 +124,7 @@ class TableView(ClakView):
 
     def section_csv(self, settings, *, primary):
         child = self.section_settings(settings, primary=primary, fmt="csv")
-        return self.render(stdout=False, **child).rstrip("\n")
+        return self.to_string(**child).rstrip("\n")
 
 
 class ShowView(TableView):

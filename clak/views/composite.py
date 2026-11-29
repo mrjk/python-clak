@@ -138,7 +138,7 @@ class CompositeView(ClakView):
 
         if scope == "first":
             child_kw = primary_view.section_settings(settings, primary=True, fmt=fmt)
-            return primary_view.render(stdout=False, **child_kw)
+            return primary_view.to_string(**child_kw)
 
         return self._render_envelope(sections, settings, primary_name, fmt)
 
@@ -172,7 +172,7 @@ class CompositeView(ClakView):
                 primary_name=primary_name,
                 fmt="view",
             )
-            body = view.render(stdout=False, **child_kw) or ""
+            body = view.to_string(**child_kw) or ""
             header = _format_section_header(meta)
             if header and body:
                 parts.append(f"{header}\n\n{body}")
@@ -190,7 +190,7 @@ class CompositeView(ClakView):
             child_kw = self._child_kwargs(
                 view, measure_settings, name=name, primary_name=primary_name, fmt="view"
             )
-            text = view.render(stdout=False, **child_kw) or ""
+            text = view.to_string(**child_kw) or ""
             first = text.splitlines()[0] if text else ""
             naturals.append(len(strip_ansi(first)))
         return naturals

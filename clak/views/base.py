@@ -38,10 +38,16 @@ def strip_ansi(text: str) -> str:
 class ClakView:
     """Render command line output.
 
-    Subclasses implement :meth:`to_text`; :meth:`render` merges settings
-    (``settings_default`` < constructor kwargs < render kwargs), prints the
-    text unless ``stdout=False``, and returns it. Keys listed in
-    ``instance_settings`` keep a non-empty constructor value over render kwargs.
+    Subclasses implement :meth:`to_text`. Settings are layered, last wins:
+    ``settings_default`` < constructor kwargs < call kwargs; keys listed in
+    ``instance_settings`` keep a non-empty constructor value over call kwargs.
+
+    Three entry points share that one code path:
+
+    * :meth:`to_string` returns the text (no side effect);
+    * :meth:`emit` prints it and returns it;
+    * :meth:`render` is the historical form: ``stdout=True`` (default) emits,
+      ``stdout=False`` only returns.
 
     A subclass sets ``settings_class`` (a :class:`~clak.views.settings.ViewSettings`
     dataclass): ``settings_default`` is then derived from it (unless declared)
@@ -64,19 +70,35 @@ class ClakView:
         self.settings = kwargs or {}
         self.payload = payload
 
-    def render(self, *args, stdout=True, **settings):
-        """Render ``args[0]`` (default: the constructor payload) as text."""
-        payload = args[0] if args else self.payload
+    def effective_settings(self, **settings) -> dict:
+        """Layered, validated settings for one render (see class docstring)."""
         merged = {**self.settings_default, **self.settings, **settings}
         for key in self.instance_settings:
             if self.settings.get(key):
                 merged[key] = self.settings[key]
         if self.settings_class is not None:
             merged = self.settings_class.from_mapping(merged).as_dict()
-        rendered = self.to_text(payload, merged)
+        return merged
+
+    def render(self, *args, stdout=True, **settings):
+        """Render ``args[0]`` (default: the constructor payload) as text.
+
+        Prints unless ``stdout=False``; always returns the text. Prefer
+        :meth:`emit` / :meth:`to_string` in new code.
+        """
+        payload = args[0] if args else self.payload
+        rendered = self.to_text(payload, self.effective_settings(**settings))
         if stdout:
             print(rendered)
         return rendered
+
+    def to_string(self, *args, **settings) -> str:
+        """The rendered text, without printing."""
+        return self.render(*args, stdout=False, **settings)
+
+    def emit(self, *args, **settings) -> str:
+        """Print the rendered text and return it."""
+        return self.render(*args, stdout=True, **settings)
 
     def to_text(self, payload, settings: dict) -> str:
         """Build the output text (*settings* is a fresh dict, safe to pop)."""
@@ -132,24 +154,30 @@ class ClakView:
         return merged
 
 
-def render_result(data, leaf, view_settings: dict) -> None:
-    """Print a ``cli_run`` result with the view that applies.
-
-    A returned :class:`ClakView` renders itself (CLI view settings win over
-    its own); otherwise *leaf*'s ``Meta.cli_view`` (instance or subclass), if
-    any, renders *data*.
-    """
+def _result_view(data, leaf):
+    """``(view, call_args)`` that renders a ``cli_run`` result, or ``(None, ())``."""
     if isinstance(data, ClakView):
-        data.render(**ClakView.merge_settings(data.settings, view_settings))
-        return
+        return data, ()
     viewer = leaf.query_cfg_parents("cli_view", default=None)
     if isinstance(viewer, type) and issubclass(viewer, ClakView):
         viewer = viewer()
     if viewer is None:
-        return
+        return None, ()
     if not isinstance(viewer, ClakView):
         raise TypeError("Meta.cli_view must be a ClakView instance or subclass")
-    viewer.render(data, **view_settings)
+    return viewer, (data,)
+
+
+def render_result(data, leaf, view_settings: dict) -> None:
+    """Print a ``cli_run`` result with the view that applies.
+
+    A returned :class:`ClakView` renders itself; otherwise *leaf*'s
+    ``Meta.cli_view`` (instance or subclass), if any, renders *data*. CLI
+    view settings win over the view's own (overrides are logged).
+    """
+    view, args = _result_view(data, leaf)
+    if view is not None:
+        view.emit(*args, **ClakView.merge_settings(view.settings, view_settings))
 
 
 def normalize_width_mode(mode: str | None = None) -> str:

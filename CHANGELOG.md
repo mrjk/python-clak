@@ -24,6 +24,12 @@
   `section_settings()`, `section_export()` and `section_csv()`, so subclasses
   and custom views work as sections unchanged. Sections are `Section`
   named tuples (still unpackable).
+- Views: `ClakView.to_string()` (pure) and `emit()` (print + return) next to
+  the historical `render(stdout=...)`; `effective_settings()` is the single
+  place where defaults, constructor and call settings are layered.
+- View mixins: a concrete mixin names its view (`view = ListView`) and gets
+  its CLI options and `Meta.cli_view` from `view.settings_class`; do the same
+  with your own `ClakView` subclass.
 - Views: typed settings (`clak.views.settings`, one dataclass per view family)
   validate and normalize settings in `render()`; `settings_default` is derived
   from `ClakView.settings_class` (a hand-written `settings_default` still
