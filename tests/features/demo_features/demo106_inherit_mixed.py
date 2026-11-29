@@ -4,7 +4,7 @@
 This is a demo of a main application with two subcommands. This example illustrates how to define subcommands and
 reuse arguments from from other classes.
 
-Purpose: 
+Purpose:
   - Illustrate subcommands and arguments reusability via mixed class inheritance
 """
 
@@ -18,7 +18,7 @@ class AppCommand1(Parser):
     force = Argument("--force", "-f", action="store_true", help="Force")
 
     def cli_run(self, source=None, **_):
-        print(f"Run Command 1: Hello")
+        print("Run Command 1: Hello")
         if not source:
             source = "Water from the mountains"
         print(f"Source: {source}")
@@ -31,7 +31,7 @@ class AppCommand2(AppCommand1):
     name = Argument("name", help="Name")
 
     def cli_run(self, destination=None, name=None, **_):
-        print(f"Run Command 2: World")
+        print("Run Command 2: World")
         print(f"Dump '{name}' in: {destination}")
 
 
@@ -55,6 +55,5 @@ class AppMain(Parser):
 
 
 if __name__ == "__main__":
-
     # Instanciate your app, parse command line and run appropiate command.
     AppMain()

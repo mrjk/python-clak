@@ -1,7 +1,5 @@
 """Tests for Meta.abbrev_commands / Meta.abbrev_options (prefix matching)."""
 
-# pylint: disable=missing-class-docstring,missing-function-docstring,too-few-public-methods
-
 import argparse
 
 import pytest
@@ -32,7 +30,7 @@ def _app(abbrev_commands=None, abbrev_options=None, sub_meta=None):
     }
     if sub_meta:
         sub_attrs["Meta"] = type("Meta", (), sub_meta)
-    Sub = type("Sub", (Parser,), sub_attrs)  # pylint: disable=invalid-name
+    Sub = type("Sub", (Parser,), sub_attrs)
 
     meta = {}
     if abbrev_commands is not None:
@@ -42,7 +40,7 @@ def _app(abbrev_commands=None, abbrev_options=None, sub_meta=None):
     attrs = {"sub": Command(Sub)}
     if meta:
         attrs["Meta"] = type("Meta", (), meta)
-    App = type("App", (Parser,), attrs)  # pylint: disable=invalid-name
+    App = type("App", (Parser,), attrs)
     return App(parse=False, add_help=False)
 
 

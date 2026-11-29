@@ -32,7 +32,7 @@ import logging
 import secrets
 import threading
 from dataclasses import dataclass
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from clak import _optional
 from clak.core.descriptors import Argument, MetaSetting
@@ -61,7 +61,7 @@ class ApiRoute:
 
     path: str  # URL path, e.g. "/users/add"
     node: Any  # leaf command node
-    tokens: List[str]  # argv tokens leading to the node, e.g. ["users", "add"]
+    tokens: list[str]  # argv tokens leading to the node, e.g. ["users", "add"]
 
 
 @dataclass
@@ -92,8 +92,8 @@ class ApiDriver:
     def build(
         self,
         server: "ApiServerMixin",
-        routes: List[ApiRoute],
-        auth: Optional[ApiAuth],
+        routes: list[ApiRoute],
+        auth: ApiAuth | None,
         docs: bool = True,
     ) -> Any:
         """Create the backend application object."""
@@ -109,8 +109,7 @@ class FastApiDriver(ApiDriver):
 
     def build(self, server, routes, auth, docs=True):
         fastapi = _optional.require("fastapi", "The API server")
-        # pylint: disable=import-outside-toplevel
-        from fastapi import Body, Depends, FastAPI, HTTPException
+        from fastapi import Body, Depends, HTTPException
         from fastapi.security import HTTPBasic, HTTPBasicCredentials
 
         security = HTTPBasic(auto_error=auth is not None)
@@ -135,11 +134,13 @@ class FastApiDriver(ApiDriver):
         )
 
         def make_handler(route):
-            def handler(body: Optional[dict] = Body(default=None)):
+            def handler(body: dict | None = Body(default=None)):
                 try:
                     return server.api_call(route, body or {})
                 except ApiError as err:
-                    raise HTTPException(status_code=err.status, detail=err.message)
+                    raise HTTPException(
+                        status_code=err.status, detail=err.message
+                    ) from err
 
             return handler
 
@@ -179,14 +180,14 @@ class FastApiDriver(ApiDriver):
         uvicorn.Server(config).run()
 
 
-API_DRIVERS: Dict[str, type] = {"fastapi": FastApiDriver}
+API_DRIVERS: dict[str, type] = {"fastapi": FastApiDriver}
 
 
 # Mixins
 # ============================
 
 
-class ApiEndpointMixin:  # pylint: disable=too-few-public-methods
+class ApiEndpointMixin:
     """Mark a command as exposed by the API server (opt-in)."""
 
     meta__config__api_path = MetaSetting(help="Override the URL path of this endpoint")
@@ -198,21 +199,22 @@ def _iter_nodes(node):
         yield from _iter_nodes(child)
 
 
-def _body_to_argv(parser: argparse.ArgumentParser, body: dict) -> List[str]:
+def _body_to_argv(parser: argparse.ArgumentParser, body: dict) -> list[str]:
     """Turn ``{dest: value}`` into argv tokens using the parser's actions."""
-    # pylint: disable=protected-access
     actions = {a.dest: a for a in parser._actions}
     unknown = set(body) - set(actions)
     if unknown:
         raise ClakParseError(f"Unknown argument(s): {', '.join(sorted(unknown))}")
 
-    argv: List[str] = []
+    argv: list[str] = []
     for dest, value in body.items():
         action = actions[dest]
         flag = action.option_strings[0] if action.option_strings else None
         if action.nargs == 0:  # store_true / store_false / count / ...
             if value:
-                argv.extend([flag] * (value if isinstance(value, int) and value > 1 else 1))
+                argv.extend(
+                    [flag] * (value if isinstance(value, int) and value > 1 else 1)
+                )
             continue
         values = value if isinstance(value, list) else [value]
         if flag is None:
@@ -240,7 +242,7 @@ class ApiServerMixin:
 
     _api_lock = threading.Lock()
 
-    def api_routes(self) -> List[ApiRoute]:
+    def api_routes(self) -> list[ApiRoute]:
         """Endpoints below this node (commands including ApiEndpointMixin)."""
         routes = []
         for node in _iter_nodes(self):
@@ -267,22 +269,20 @@ class ApiServerMixin:
             raise ApiError(422, str(err)) from err
         except ClakUserError as err:
             raise ApiError(400, str(err)) from err
-        except Exception as err:  # pylint: disable=broad-exception-caught
+        except Exception as err:
             logger.exception("API command failed")
             raise ApiError(500, f"{err.__class__.__name__}: {err}") from err
         return json.loads(dump_json(data))
 
-    def api_auth(self, user=None, password=None) -> Optional[ApiAuth]:
+    def api_auth(self, user=None, password=None) -> ApiAuth | None:
         """Credentials from arguments or Meta; None disables auth."""
         user = user or self.query_cfg_parents("api_auth_user", default=None)
-        password = password or self.query_cfg_parents(
-            "api_auth_password", default=None
-        )
+        password = password or self.query_cfg_parents("api_auth_password", default=None)
         if bool(user) != bool(password):
             raise ClakUserError("Basic auth needs both a user and a password")
         return ApiAuth(user, password) if user else None
 
-    def api_app(self, auth: Optional[ApiAuth] = None, docs: Optional[bool] = None) -> Any:
+    def api_app(self, auth: ApiAuth | None = None, docs: bool | None = None) -> Any:
         """Build the backend app (useful for tests or external servers)."""
         name = self.query_cfg_parents("api_driver", default="fastapi")
         if name not in API_DRIVERS:
@@ -293,9 +293,7 @@ class ApiServerMixin:
             docs = self.query_cfg_parents("api_docs", default=True)
         return API_DRIVERS[name]().build(self, self.api_routes(), auth, docs)
 
-    def api_serve(
-        self, host=None, port=None, auth: Optional[ApiAuth] = None, docs=None
-    ):
+    def api_serve(self, host=None, port=None, auth: ApiAuth | None = None, docs=None):
         """Start the server (blocking)."""
         host = host or self.query_cfg_parents("api_host", default=DEFAULT_HOST)
         port = int(port or self.query_cfg_parents("api_port", default=DEFAULT_PORT))

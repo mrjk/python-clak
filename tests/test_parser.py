@@ -10,16 +10,14 @@ This module contains test cases for the parser functionality including:
 
 import argparse
 import logging
-import os
 import sys
-from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
 
-from clak import Arg, Argument, Command, Opt, Parser, ParserNode, SubParser
+from clak import Arg, Argument, Command, Opt, Parser, ParserNode
 from clak.core.descriptors import first_doc_line, prepare_docstring
-from clak.exception import ClakError, ClakParseError, ClakUserError
+from clak.exception import ClakUserError
 
 pytestmark = pytest.mark.tags("unit-tests")
 
@@ -312,7 +310,6 @@ def test_command_group_kwarg_not_passed_to_argparse():
     app = App(parse=False, add_help=True)
     assert "child" in app.parser.format_help()
     app.parse_args(["child"])
-    # pylint: disable=protected-access
     child = app.children["child"]
     assert child.command_group == "base"
 
@@ -346,7 +343,7 @@ def test_basic_subcommand():
     }
     main_parser.add_subcommands()
     # main_parser.__dict__["cli_run"] = run_cmd
-    setattr(main_parser, "cli_run", run_cmd)
+    main_parser.cli_run = run_cmd
 
     try:
         result = main_parser.dispatch([])

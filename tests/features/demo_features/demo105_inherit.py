@@ -4,7 +4,7 @@
 This is a demo of a main application with two subcommands. This example illustrates how to define subcommands and
 reuse arguments from from other classes.
 
-Purpose: 
+Purpose:
   -Illustrate subcommands and arguments reusability via Python class inheritance.
   Mixin/base-class options still work. Flags defined only on a parent parser
   are also copied onto descendants by default (propagate=False to opt out);
@@ -25,7 +25,7 @@ class AppCommand1(CommonOptions):
     "Command 1, which do something with a source"
 
     def cli_run(self, source=None, **_):
-        print(f"Run Command 1: Hello")
+        print("Run Command 1: Hello")
         if not source:
             source = "Water from the mountains"
         print(f"Source: {source}")
@@ -38,7 +38,7 @@ class AppCommand2(CommonOptions):
     name = Argument("name", help="Name")
 
     def cli_run(self, destination=None, name=None, **_):
-        print(f"Run Command 2: World")
+        print("Run Command 2: World")
         print(f"Dump '{name}' in: {destination}")
 
 
@@ -61,6 +61,5 @@ class AppMain(Parser):
 
 
 if __name__ == "__main__":
-
     # Instanciate your app, parse command line and run appropiate command.
     AppMain()

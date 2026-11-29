@@ -12,7 +12,7 @@ import sys
 import textwrap
 from argparse import OPTIONAL, SUPPRESS, ZERO_OR_MORE, RawDescriptionHelpFormatter
 from dataclasses import dataclass, field
-from typing import Any, Callable, Optional
+from typing import Any, Callable
 
 from clak._optional import optional
 from clak.runtime.rich_style import make_rich_console, render_markup_text
@@ -30,7 +30,7 @@ HELP_NESTED_INDENT = "  "
 MAX_HELP_POSITION = 30
 
 
-def strip_rst_literals(text: Optional[str]) -> str:
+def strip_rst_literals(text: str | None) -> str:
     """Drop RST double-backticks from a Clak-owned help field."""
     if not text:
         return ""
@@ -45,17 +45,17 @@ class HelpLayout:
     hide_parent: bool = True
     command_groups: tuple = ()
     collapsed_groups: tuple = ()  # option groups summarized in short --help
-    help_all_flag: Optional[str] = None  # flag printing the full help
+    help_all_flag: str | None = None  # flag printing the full help
     help_split: bool = False  # -h short, --help full; no topic flags
 
     def __post_init__(self):
         if self.subcommands not in HELP_SUBCOMMANDS_CHOICES:
             raise ValueError(
-                "help_subcommands must be 'top' or 'all', " f"got {self.subcommands!r}"
+                f"help_subcommands must be 'top' or 'all', got {self.subcommands!r}"
             )
         if not isinstance(self.hide_parent, bool):
             raise ValueError(
-                "help_hide_parent must be True or False, " f"got {self.hide_parent!r}"
+                f"help_hide_parent must be True or False, got {self.hide_parent!r}"
             )
         if not isinstance(self.command_groups, tuple):
             self.command_groups = tuple(self.command_groups or ())
@@ -71,23 +71,23 @@ class _HelpWidths:
 
 
 @dataclass
-class HelpArg:  # pylint: disable=too-many-instance-attributes
+class HelpArg:
     """One attached argument, recorded at add_argument time."""
 
     dest: str
     option_strings: tuple
-    help: Optional[str] = None
+    help: str | None = None
     default: Any = None
     nargs: Any = None
     metavar: Any = None
     required: bool = False
     choices: Any = None
-    group: Optional[str] = None
+    group: str | None = None
     suppress: bool = False
     advanced: bool = False  # collapsed in short --help (help_level="advanced")
 
     @classmethod
-    def from_action(cls, action, group=None, advanced=False) -> "HelpArg":
+    def from_action(cls, action, group=None, advanced=False) -> HelpArg:
         """Build a HelpArg from an argparse Action."""
         help_msg = action.help
         suppress = help_msg == SUPPRESS
@@ -169,11 +169,11 @@ class RichRecursiveHelpFormatter(RecursiveHelpFormatter):
 class HelpRenderer:
     """Build and render --help from a ParserNode."""
 
-    def __init__(self, node, colorizer: Optional[Callable] = None):
+    def __init__(self, node, colorizer: Callable | None = None):
         self.node = node
         self.colorizer = colorizer
 
-    def format_help(self, full: bool = False, topic: Optional[str] = None) -> str:
+    def format_help(self, full: bool = False, topic: str | None = None) -> str:
         """Help text, colorized when a colorizer is set.
 
         Short by default (collapsed groups summarized); ``full`` lists all.
@@ -183,9 +183,7 @@ class HelpRenderer:
             return self.colorizer(doc)
         return doc.to_plain()
 
-    def build(  # pylint: disable=too-many-locals,too-many-branches,too-many-statements
-        self, full: bool = True, topic: Optional[str] = None
-    ) -> HelpDocument:
+    def build(self, full: bool = True, topic: str | None = None) -> HelpDocument:
         """Assemble the HelpDocument for this node."""
         node = self.node
         parser = node.parser
@@ -275,7 +273,9 @@ class HelpRenderer:
             doc.add(("group", "more help:"))
             split = layout.help_split
             rows = _more_help_rows(
-                hidden_items, set() if split else collapsed_titles, None if split else flag
+                hidden_items,
+                set() if split else collapsed_titles,
+                None if split else flag,
             )
             more_widths = _help_widths(max(len(label) for label, _ in rows))
             for label, help_msg in rows:
@@ -515,7 +515,7 @@ def _grouped_subcommand_sections(node, layout: HelpLayout):
             yield named_titles[key], members
 
     unknown_keys = []
-    for dest, child in node.children.items():
+    for child in node.children.values():
         group_key = getattr(child, "command_group", None)
         if group_key is None or group_key in named_titles:
             continue
@@ -593,7 +593,7 @@ def help_document_colorizer(document: HelpDocument) -> str:
     rich_text = optional("rich.text")
     if rich_console is None or rich_text is None:
         return document.to_plain()
-    Text = rich_text.Text  # pylint: disable=invalid-name
+    Text = rich_text.Text
     styled = Text()
     max_len = 80
     for line in document.lines:
@@ -609,7 +609,7 @@ def help_document_colorizer(document: HelpDocument) -> str:
                 else:
                     try:
                         styled.append_text(Text.from_markup(chunk))
-                    except Exception:  # pylint: disable=broad-exception-caught
+                    except Exception:
                         styled.append(chunk)
             else:
                 style = _PART_STYLES.get(kind)

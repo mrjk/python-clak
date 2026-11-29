@@ -6,7 +6,6 @@ Producers (``RuntimeOptMixin``, your own flags, tests) store settings with
 """
 
 from dataclasses import replace
-from typing import Optional
 
 from clak.exception import ClakUserError
 from clak.ui import UIAbort, UINoInputError, UIPolicy, UISession, detect_interactive
@@ -76,7 +75,7 @@ class ClakUISession(UISession):
 
 
 def ui_session(
-    ctx, policy: Optional[UIPolicy] = None, **component_kwargs
+    ctx, policy: UIPolicy | None = None, **component_kwargs
 ) -> ClakUISession:
     """UI session bound to the UI settings of ``ctx``.
 

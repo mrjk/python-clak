@@ -1,7 +1,5 @@
 """Table views: ShowView, ListView, and structured payload helpers."""
 
-# pylint: disable=too-few-public-methods
-
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
@@ -52,7 +50,7 @@ def _project_list_columns(payload, columns):
     return payload
 
 
-def format_show_payload(  # pylint: disable=too-many-arguments,too-many-positional-arguments
+def format_show_payload(
     payload,
     fmt,
     columns=None,
@@ -199,7 +197,7 @@ def _remap_sort_cols_after_index(sort_columns):
     return remapped
 
 
-class TableView(ClakView):  # pylint: disable=abstract-method
+class TableView(ClakView):
     "Table view base: shared settings for Show and List"
 
     settings_default = {

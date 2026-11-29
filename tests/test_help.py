@@ -1,12 +1,17 @@
 """Tests for default Rich help formatter and opt-out."""
 
-# pylint: disable=missing-class-docstring,missing-function-docstring,too-few-public-methods
-
 import sys
 
 import pytest
 
-from clak import Argument, Command, LongHelpMixin, Parser, RecursiveHelpFormatter, RichHelpMixin
+from clak import (
+    Argument,
+    Command,
+    LongHelpMixin,
+    Parser,
+    RecursiveHelpFormatter,
+    RichHelpMixin,
+)
 from clak.core.help_render import RecursiveHelpFormatter as CoreRecursiveHelpFormatter
 from clak.core.help_render import RichRecursiveHelpFormatter
 from clak.runtime.settings import CLAK_COLOR_BACKEND_ENV

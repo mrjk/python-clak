@@ -30,7 +30,7 @@ def _resolve_prog(ctx) -> str:
     )
 
 
-class CompRenderMixin:  # pylint: disable=too-few-public-methods
+class CompRenderMixin:
     "Completion support Methods"
 
     def print_completion_stdout(self, args: SimpleNamespace) -> None:
@@ -48,7 +48,7 @@ class CompRenderMixin:  # pylint: disable=too-few-public-methods
                 external_argcomplete_script: Optional external completion script
         """
 
-        import argcomplete  # pylint: disable=import-outside-toplevel
+        import argcomplete
 
         sys.stdout.write(
             argcomplete.shellcode(
@@ -96,7 +96,7 @@ class CompRenderCmdMixin(CompRenderMixin):
         default=None,
     )
 
-    def cli_run(self, ctx, **kwargs):  # pylint: disable=unused-argument
+    def cli_run(self, ctx, **kwargs):
         """Command completion support mixin.
 
         Adds command completion support to parsers by providing arguments to configure

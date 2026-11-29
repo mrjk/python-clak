@@ -130,7 +130,7 @@ def normalize_wrap_min(value):
         return None
     if isinstance(value, bool):
         raise TypeError(
-            "wrap_min must be a positive int or mapping, " f"got {type(value).__name__}"
+            f"wrap_min must be a positive int or mapping, got {type(value).__name__}"
         )
     if isinstance(value, int):
         if value <= 0:
@@ -151,7 +151,7 @@ def normalize_wrap_min(value):
             out[key] = val
         return out
     raise TypeError(
-        "wrap_min must be a positive int or mapping, " f"got {type(value).__name__}"
+        f"wrap_min must be a positive int or mapping, got {type(value).__name__}"
     )
 
 

@@ -1,7 +1,5 @@
 """Data view: dump arbitrary payloads as JSON or YAML."""
 
-# pylint: disable=too-few-public-methods
-
 from __future__ import annotations
 
 from clak._optional import available, require
@@ -63,8 +61,9 @@ def colorize_data_text(
 
     want_color = resolve_bool_option(
         color,
-        auto=lambda: colors_enabled(clak_colors=kwargs.get("clak_colors"))
-        and bool(stdout_tty),
+        auto=lambda: (
+            colors_enabled(clak_colors=kwargs.get("clak_colors")) and bool(stdout_tty)
+        ),
     )
     if not want_color:
         return text

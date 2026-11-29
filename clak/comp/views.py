@@ -38,14 +38,12 @@ Example:
             return [{"name": "a"}, {"name": "b"}]
 """
 
-# pylint: disable=too-few-public-methods
-
 from __future__ import annotations
 
 import argparse
 import logging
 from dataclasses import dataclass, field
-from typing import Any, Callable, Dict, Mapping, Optional, Set, Tuple
+from typing import Any, Callable, Mapping
 
 from clak.core.descriptors import Argument, MetaSetting
 from clak.views import (
@@ -95,8 +93,8 @@ class ViewOption:
     help: str
     meta_help: str
     arg_kwargs: Mapping[str, Any] = field(default_factory=dict)
-    parse: Optional[Callable[[Any], Any]] = None
-    normalize: Optional[Callable[[Any], Any]] = None
+    parse: Callable[[Any], Any] | None = None
+    normalize: Callable[[Any], Any] | None = None
 
     @property
     def flag(self) -> str:
@@ -221,8 +219,7 @@ TEXT_FORMAT = ViewOption(
 DATA_FORMAT = ViewOption(
     "format",
     help=(
-        "Output format: json or yaml. Default: yaml when PyYAML is "
-        "installed, else json"
+        "Output format: json or yaml. Default: yaml when PyYAML is installed, else json"
     ),
     meta_help="Default data format: json, yaml, or unset for auto",
     arg_kwargs={"choices": sorted(DATA_FORMATS)},
@@ -295,7 +292,7 @@ class _ViewMixinBase:
     """Shared view-mixin plumbing: option registry, hook, settings collection."""
 
     # Options added by this class (not inherited); see ``_view_option_map``.
-    _view_options: Tuple[ViewOption, ...] = ()
+    _view_options: tuple[ViewOption, ...] = ()
     # When True, ``Meta.view_syntax_theme`` feeds the ``theme`` setting.
     _uses_syntax_theme = False
 
@@ -317,15 +314,15 @@ class _ViewMixinBase:
             )
 
     @classmethod
-    def _view_option_map(cls) -> Dict[str, ViewOption]:
+    def _view_option_map(cls) -> dict[str, ViewOption]:
         """Options of this mixin stack, nearest class wins per name."""
-        out: Dict[str, ViewOption] = {}
+        out: dict[str, ViewOption] = {}
         for klass in reversed(cls.__mro__):
             for opt in vars(klass).get("_view_options", ()):
                 out[opt.name] = opt
         return out
 
-    def _enabled_view_options(self, node=None) -> Set[str]:
+    def _enabled_view_options(self, node=None) -> set[str]:
         """View option names enabled by ``Meta.view_cli_options`` on *node*."""
         node = node or self
         available = set(self._view_option_map())
@@ -359,7 +356,7 @@ class _ViewMixinBase:
             return f"{base} Available: {available}"
         return f"{base}. Available: {available}"
 
-    def _skip_argument_names(self) -> Set[str]:
+    def _skip_argument_names(self) -> set[str]:
         return _ALL_VIEW_OPTION_NAMES - self._enabled_view_options()
 
     def _prepare_argument(self, key: str, arg: Argument) -> Argument:

@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass
-from typing import IO, Any, Callable, Mapping, Optional, Sequence
+from typing import IO, Any, Callable, Mapping, Sequence
 
 from .base import UIAbort
 
@@ -47,7 +47,7 @@ class Question:
     kind: str  # "text" | "confirm" | "choice"
     message: str
     default: Any = None
-    choices: Optional[Sequence[Any]] = None
+    choices: Sequence[Any] | None = None
     required: bool = True
     dangerous: bool = False
 
@@ -89,15 +89,15 @@ class MappingResponder:
 
 
 def detect_interactive(
-    stdin: Optional[IO[str]] = None,
-    stderr: Optional[IO[str]] = None,
-    env: Optional[Mapping[str, str]] = None,
+    stdin: IO[str] | None = None,
+    stderr: IO[str] | None = None,
+    env: Mapping[str, str] | None = None,
 ) -> bool:
     """Autodetect: True only for a TTY on stdin **and** stderr, outside CI.
 
     ``CI`` set to anything but ``0/false/no/off`` forces False.
     """
-    import sys  # pylint: disable=import-outside-toplevel
+    import sys
 
     env = os.environ if env is None else env
     if str(env.get("CI", "")).strip().lower() not in FALSE_ENV_VALUES:
@@ -125,7 +125,7 @@ class UIPolicy:
         interactive: bool,
         assume_yes: bool = False,
         **kwargs,
-    ) -> "UIPolicy":
+    ) -> UIPolicy:
         """Standard policy: ``[Yes?]`` then ``[Defaults]`` when not interactive."""
         responders: list = []
         if assume_yes:
@@ -135,17 +135,17 @@ class UIPolicy:
         return cls(interactive=interactive, responders=tuple(responders), **kwargs)
 
     @classmethod
-    def auto(cls, assume_yes: bool = False, **detect) -> "UIPolicy":
+    def auto(cls, assume_yes: bool = False, **detect) -> UIPolicy:
         """Policy from TTY / ``CI`` detection (see :func:`detect_interactive`)."""
         return cls.build(detect_interactive(**detect), assume_yes)
 
     @classmethod
-    def always(cls, assume_yes: bool = False) -> "UIPolicy":
+    def always(cls, assume_yes: bool = False) -> UIPolicy:
         """Always prompt."""
         return cls.build(True, assume_yes)
 
     @classmethod
-    def never(cls, assume_yes: bool = False) -> "UIPolicy":
+    def never(cls, assume_yes: bool = False) -> UIPolicy:
         """Never prompt: defaults or fail."""
         return cls.build(False, assume_yes)
 

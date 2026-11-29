@@ -17,7 +17,7 @@ class ArgparseCapabilities:
     intermixed_reenters: bool
 
     @classmethod
-    def detect(cls, version=None) -> "ArgparseCapabilities":
+    def detect(cls, version=None) -> ArgparseCapabilities:
         """Build flags from ``sys.version_info`` (or an explicit pair)."""
         ver = version if version is not None else sys.version_info[:2]
         return cls(

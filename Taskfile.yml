@@ -8,7 +8,7 @@
 version: '3'
 
 vars:
-  # Prefix for project Python tooling (black, pytest, …)
+  # Prefix for project Python tooling (ruff, ty, pytest, …)
   PY: uv run
 
 includes:
@@ -84,16 +84,16 @@ tasks:
   fix_lint:
     desc: fix all what can be fixed
     cmds:
-      - "{{.PY}} isort --profile black --overwrite-in-place $(git ls-files | grep '\\.py$')"
-      - "{{.PY}} black $(git ls-files | grep '\\.py$')"
+      - "{{.PY}} ruff check --fix ."
+      - "{{.PY}} ruff format ."
       - "{{.PY}} pymarkdownlnt fix $( git ls-files | grep '\\.md$' | grep -v 'docs/' )"
 
   test_lint:
     desc: show what can be improved
     cmds:
-      - "{{.PY}} isort --profile black $(git ls-files | grep '\\.py$')"
-      - "{{.PY}} black --check $(git ls-files | grep '\\.py$')"
-      - "{{.PY}} pylint $(git ls-files | grep '\\.py$' | grep clak/)"
+      - "{{.PY}} ruff check ."
+      - "{{.PY}} ruff format --check ."
+      - "{{.PY}} ty check --exit-zero-on-warning"
 
   test_lint_full:
     desc: run all linting tests

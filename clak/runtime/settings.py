@@ -90,7 +90,7 @@ class ClakSettings:
 
     _current: "ClakSettings | None" = None
 
-    def __init__(  # pylint: disable=too-many-arguments
+    def __init__(
         self,
         *,
         debug: bool,
@@ -142,7 +142,6 @@ class ClakSettings:
 
     def apply_debug_logging(self) -> None:
         """Enable debug logging once when ``debug`` is true (not at import)."""
-        # pylint: disable=global-statement
         global _DEBUG_LOGGING_APPLIED
         if _DEBUG_LOGGING_APPLIED or not self.debug:
             return

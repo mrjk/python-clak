@@ -11,7 +11,6 @@ import os
 import shutil
 import sys
 from dataclasses import dataclass, field
-from typing import Optional, Tuple
 
 from clak.runtime.settings import colors_enabled, stream_isatty
 
@@ -43,7 +42,7 @@ COLOR_256 = "256"
 COLOR_TRUECOLOR = "truecolor"
 
 
-def _env_int(name: str) -> Optional[int]:
+def _env_int(name: str) -> int | None:
     raw = os.environ.get(name)
     if raw is None or raw == "":
         return None
@@ -54,7 +53,7 @@ def _env_int(name: str) -> Optional[int]:
     return value if value > 0 else None
 
 
-def _resolve_narrow_width(narrow_width: Optional[int] = None) -> int:
+def _resolve_narrow_width(narrow_width: int | None = None) -> int:
     if narrow_width is not None:
         return int(narrow_width)
     env = _env_int("CLAK_NARROW_WIDTH")
@@ -63,7 +62,7 @@ def _resolve_narrow_width(narrow_width: Optional[int] = None) -> int:
     return DEFAULT_NARROW_WIDTH
 
 
-def _detect_ctty() -> Optional[str]:
+def _detect_ctty() -> str | None:
     """Return controlling terminal device path, or None."""
     try:
         fd = os.open("/dev/tty", os.O_RDONLY | os.O_NOCTTY)
@@ -80,7 +79,7 @@ def _detect_ctty() -> Optional[str]:
             pass
 
 
-def _read_parent_cmd(ppid: int) -> Optional[str]:
+def _read_parent_cmd(ppid: int) -> str | None:
     path = f"/proc/{ppid}/cmdline"
     try:
         with open(path, "rb") as handle:
@@ -93,7 +92,7 @@ def _read_parent_cmd(ppid: int) -> Optional[str]:
     return text or None
 
 
-def _read_parent_exe(ppid: int, parent_cmd: Optional[str]) -> Optional[str]:
+def _read_parent_exe(ppid: int, parent_cmd: str | None) -> str | None:
     exe_path = f"/proc/{ppid}/exe"
     try:
         return os.path.realpath(exe_path)
@@ -105,7 +104,7 @@ def _read_parent_exe(ppid: int, parent_cmd: Optional[str]) -> Optional[str]:
     return None
 
 
-def _from_shell(parent_exe: Optional[str]) -> bool:
+def _from_shell(parent_exe: str | None) -> bool:
     if not parent_exe:
         return False
     name = os.path.basename(parent_exe)
@@ -129,7 +128,7 @@ def _unicode_support(encoding: str) -> bool:
     )
 
 
-def _force_color_level() -> Optional[str]:
+def _force_color_level() -> str | None:
     for name in ("FORCE_COLOR", "CLICOLOR_FORCE"):
         raw = os.environ.get(name)
         if raw is None or raw == "":
@@ -144,7 +143,7 @@ def _force_color_level() -> Optional[str]:
     return None
 
 
-def _detect_color_level(  # pylint: disable=too-many-return-statements
+def _detect_color_level(
     stdout_tty: bool,
 ) -> str:
     if not colors_enabled():
@@ -169,7 +168,7 @@ def _detect_color_level(  # pylint: disable=too-many-return-statements
     return COLOR_16
 
 
-def _hyperlinks_support(  # pylint: disable=too-many-return-statements
+def _hyperlinks_support(
     stdout_tty: bool,
 ) -> bool:
     if not stdout_tty:
@@ -198,7 +197,7 @@ def _hyperlinks_support(  # pylint: disable=too-many-return-statements
     return False
 
 
-def _resolve_pager() -> Optional[str]:
+def _resolve_pager() -> str | None:
     for name in ("CLAK_PAGER", "PAGER"):
         value = os.environ.get(name)
         if value:
@@ -206,7 +205,7 @@ def _resolve_pager() -> Optional[str]:
     return None
 
 
-def terminal_size() -> Tuple[int, int]:
+def terminal_size() -> tuple[int, int]:
     """Terminal ``(columns, lines)``: CLAK_COLUMNS/LINES, COLUMNS/LINES, tty, 80x24."""
     size = shutil.get_terminal_size(fallback=(DEFAULT_TERM_WIDTH, DEFAULT_TERM_HEIGHT))
     width = _env_int("CLAK_COLUMNS") or int(size.columns)
@@ -215,22 +214,22 @@ def terminal_size() -> Tuple[int, int]:
 
 
 @dataclass(slots=True, repr=False)
-class RuntimeInfo:  # pylint: disable=too-many-instance-attributes
+class RuntimeInfo:
     """Eager CLI/session snapshot attached as ``ctx.runtime``."""
 
     stdin_tty: bool
     stdout_tty: bool
     stderr_tty: bool
-    ctty: Optional[str]
+    ctty: str | None
     from_shell: bool
     parent_ppid: int
-    parent_exe: Optional[str]
-    parent_cmd: Optional[str]
+    parent_exe: str | None
+    parent_cmd: str | None
     encoding: str
     color_level: str
     unicode_support: bool
     hyperlinks_support: bool
-    pager: Optional[str]
+    pager: str | None
     narrow_width: int
     interactive: bool = field(init=False)
     color_support: bool = field(init=False)
@@ -244,7 +243,7 @@ class RuntimeInfo:  # pylint: disable=too-many-instance-attributes
         self.narrow_width = int(self.narrow_width)
         self.get_size()
 
-    def get_size(self) -> Tuple[int, int]:
+    def get_size(self) -> tuple[int, int]:
         """Refresh terminal size; honors CLAK_COLUMNS/LINES then COLUMNS/LINES."""
         width, height = terminal_size()
         self.term_width = width
@@ -261,7 +260,7 @@ class RuntimeInfo:  # pylint: disable=too-many-instance-attributes
         )
 
 
-def detect_runtime(narrow_width: Optional[int] = None) -> RuntimeInfo:
+def detect_runtime(narrow_width: int | None = None) -> RuntimeInfo:
     """Build an eager local runtime snapshot (no DNS/NSS)."""
     stdin_tty = stream_isatty(sys.stdin)
     stdout_tty = stream_isatty(sys.stdout)

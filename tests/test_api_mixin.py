@@ -141,8 +141,17 @@ def test_serve_cmd_starts_driver(monkeypatch):
 
     monkeypatch.setitem(API_DRIVERS, "fake", Fake)
     Custom(parse=False).dispatch(
-        ["serve", "--host", "0.0.0.0", "--port", "9", "--auth-user", "u",
-         "--auth-password", "p"]
+        [
+            "serve",
+            "--host",
+            "0.0.0.0",
+            "--port",
+            "9",
+            "--auth-user",
+            "u",
+            "--auth-password",
+            "p",
+        ]
     )
     assert calls["run"] == ("0.0.0.0", 9)
     assert calls["auth"].user == "u"

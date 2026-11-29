@@ -135,7 +135,7 @@ def cli_case_ids(cases) -> list:
 
 def use_settings(monkeypatch, **changes):
     """Override process ClakSettings fields for one test (auto-restored)."""
-    from clak.runtime.settings import (  # pylint: disable=import-outside-toplevel
+    from clak.runtime.settings import (
         ClakSettings,
     )
 
@@ -146,7 +146,7 @@ def use_settings(monkeypatch, **changes):
 
 def block_imports(monkeypatch, *prefixes):
     """Make ``import <prefix>...`` raise ImportError (simulate a missing extra)."""
-    import builtins  # pylint: disable=import-outside-toplevel
+    import builtins
 
     real_import = builtins.__import__
 

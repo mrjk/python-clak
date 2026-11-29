@@ -7,7 +7,10 @@ class AppMain(Parser):  # (2)!
     """Demo application with two arguments."""  # (3)!
 
     config = Argument(
-        "--config", "-c", help="Config file path", default="config.yaml"  # (4)!
+        "--config",
+        "-c",
+        help="Config file path",
+        default="config.yaml",  # (4)!
     )
     name = Argument("NAME", help="First Name", nargs="?")  # (5)!
 

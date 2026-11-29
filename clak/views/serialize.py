@@ -35,7 +35,6 @@ def dump_yaml(obj, *, anchors: bool = True, yaml=None, **kwargs) -> str:
     dumper = yaml.SafeDumper
     if not anchors:
 
-        # pylint: disable-next=too-many-ancestors,too-few-public-methods
         class _NoAliasDumper(yaml.SafeDumper):
             def ignore_aliases(self, _data):
                 """Always expand shared references."""

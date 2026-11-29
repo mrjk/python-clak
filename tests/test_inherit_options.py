@@ -1,7 +1,5 @@
 """Tests for ancestor flag propagation onto descendants."""
 
-# pylint: disable=missing-class-docstring,missing-function-docstring,too-few-public-methods
-
 import argparse
 
 import pytest
@@ -76,7 +74,9 @@ def test_closer_ancestor_copied_not_root():
             return None
 
     app = App(parse=False, add_help=True)
-    help_text = app.children["db"].children["migrate"].help_renderer.format_help(full=True)
+    help_text = (
+        app.children["db"].children["migrate"].help_renderer.format_help(full=True)
+    )
     assert "parent options:" in help_text
     assert "db verbose" in help_text
     assert "root verbose" not in help_text

@@ -2,8 +2,6 @@
 Test examples from demo107 (docstring customization).
 """
 
-import os.path
-
 import pytest
 
 import tests.features.demo_features.demo107_docstring_meta as example
@@ -76,21 +74,21 @@ def test_demo107_docstring_cli(
         demo107_app.dispatch(cli_args)
     except SystemExit as e:
         exit_code = e.code
-    except Exception as e:
+    except Exception:
         exit_code = -1
 
     captured = capsys.readouterr()
     output = captured.out + captured.err
 
     # Verify the output contains expected string
-    assert (
-        expected_output in output
-    ), f"Expected '{expected_output}' in output, but got: {output}"
+    assert expected_output in output, (
+        f"Expected '{expected_output}' in output, but got: {output}"
+    )
 
     # Verify the exit code
-    assert (
-        exit_code == expected_exit
-    ), f"Expected exit code {expected_exit}, but got: {exit_code}"
+    assert exit_code == expected_exit, (
+        f"Expected exit code {expected_exit}, but got: {exit_code}"
+    )
 
 
 @pytest.mark.tags("examples", "examples-regressions")

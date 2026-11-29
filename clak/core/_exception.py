@@ -18,10 +18,10 @@ def _exit_broken_pipe(rc=1):
     try:
         devnull = os.open(os.devnull, os.O_WRONLY)
         os.dup2(devnull, sys.stdout.fileno())
-    except Exception:  # pylint: disable=broad-exception-caught
+    except Exception:
         try:
             sys.stdout.close()
-        except Exception:  # pylint: disable=broad-exception-caught
+        except Exception:
             pass
     sys.exit(rc)
 

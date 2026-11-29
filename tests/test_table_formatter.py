@@ -109,9 +109,6 @@ def test_show_list_no_index():
     assert "Value" in output
 
 
-from pprint import pprint
-
-
 def test_show_list_with_columns_with_indexes():
     """Test TableShowFormatter with specific columns on list"""
     output = TableShowFormatter().render(
@@ -391,7 +388,7 @@ def test_table_width_no_wrap_when_not_tty():
     assert len(lines[0]) > 40
 
 
-_LONG_NOTE = "127.0.0.1:80->80/tcp, 127.0.0.1:443->443/tcp, " "127.0.0.1:8080->8080/tcp"
+_LONG_NOTE = "127.0.0.1:80->80/tcp, 127.0.0.1:443->443/tcp, 127.0.0.1:8080->8080/tcp"
 
 
 def _first_border(output: str) -> str:

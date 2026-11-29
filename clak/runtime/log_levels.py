@@ -42,7 +42,7 @@ if _missing_styles or _extra_styles:
     )
 
 
-def add_logging_level(  # pylint: disable=too-many-arguments,too-many-locals,too-many-branches,too-many-statements,protected-access
+def add_logging_level(
     level_name,
     level_num,
     method_name=None,
@@ -101,8 +101,8 @@ def add_logging_level(  # pylint: disable=too-many-arguments,too-many-locals,too
     _acquire = getattr(logging, "_acquireLock", None)
     _release = getattr(logging, "_releaseLock", None)
     if _acquire is None:
-        _acquire = logging._lock.acquire  # pylint: disable=protected-access
-        _release = logging._lock.release  # pylint: disable=protected-access
+        _acquire = logging._lock.acquire
+        _release = logging._lock.release
 
     _acquire()
     try:
@@ -172,7 +172,8 @@ def add_logging_level(  # pylint: disable=too-many-arguments,too-many-locals,too
                     items = items_found
                 warnings.warn(
                     f"Logging level {level_name!r} {problem} already "
-                    f"({items}/5 items): {action}"
+                    f"({items}/5 items): {action}",
+                    stacklevel=2,
                 )
 
             if if_exists in (KEEP, KEEP_WARN):

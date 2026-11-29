@@ -26,6 +26,7 @@ Secondary entry points: ``clak.exception``, ``clak.views`` (view classes),
 ``clak.views``, ``clak.comp``.
 """
 
+from clak.comp.api import ApiEndpointMixin, ApiServeCmd, ApiServerMixin
 from clak.comp.completion import CompCmdRender, CompRenderCmdMixin, CompRenderOptMixin
 from clak.comp.config import (
     WorkDirMixin,
@@ -36,7 +37,6 @@ from clak.comp.config import (
 )
 from clak.comp.help import LongHelpMixin, RichHelpMixin
 from clak.comp.logging import LoggingOptMixin
-from clak.comp.api import ApiEndpointMixin, ApiServeCmd, ApiServerMixin
 from clak.comp.runtime import RuntimeOptMixin
 from clak.comp.views import (
     CompositeViewMixin,
@@ -58,7 +58,6 @@ def __getattr__(name):
     """Resolve ``__version__`` lazily (importlib.metadata is slow to import)."""
     if name != "__version__":
         raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
-    # pylint: disable-next=import-outside-toplevel
     from importlib.metadata import PackageNotFoundError, version
 
     try:
@@ -70,7 +69,7 @@ def __getattr__(name):
 
 
 __all__ = [
-    "__version__",  # pylint: disable=undefined-all-variable  (lazy, see __getattr__)
+    "__version__",
     "Arg",
     "Argument",
     "Command",

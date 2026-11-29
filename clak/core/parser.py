@@ -14,7 +14,7 @@ Dispatch and exception handling live in ``clak.core._dispatch`` and
 
 import argparse
 import logging
-from typing import Any, Optional
+from typing import Any
 
 from clak import exception
 from clak.core._dispatch import Dispatcher
@@ -56,9 +56,7 @@ PROPAGATE_OPTIONS_GROUP_DEFAULT = "parent options"
 CLI_HOOK_PREFIX = "cli_hook__"
 
 
-class ParserNode(
-    Node
-):  # pylint: disable=too-many-instance-attributes,too-many-public-methods
+class ParserNode(Node):
     """An extensible argument parser that can be inherited to create custom CLIs.
 
     This class provides a framework for building complex command-line interfaces with:
@@ -191,7 +189,7 @@ class ParserNode(
         help="Column threshold for ctx.runtime.is_narrow (default 80)",
     )
 
-    def __init__(  # pylint: disable=too-many-arguments,too-many-positional-arguments
+    def __init__(
         self,
         add_help: bool = True,
         parent: "ParserNode" = None,
@@ -317,7 +315,7 @@ class ParserNode(
             )
         return tuple(groups)
 
-    def _resolve_help_all_flag(self) -> Optional[str]:
+    def _resolve_help_all_flag(self) -> str | None:
         if self._is_help_split():
             return None
         flag = self.query_cfg_parents("help_all_flag", default="--help-all")
@@ -348,8 +346,11 @@ class ParserNode(
         opts = dict(default=argparse.SUPPRESS)
         if self._is_help_split():
             self.parser.add_argument(
-                "-h", action="help", dest="help",
-                help="show the short help and exit", **opts
+                "-h",
+                action="help",
+                dest="help",
+                help="show the short help and exit",
+                **opts,
             )
             self.parser.add_argument(
                 "--help",
@@ -360,8 +361,11 @@ class ParserNode(
             )
         else:
             self.parser.add_argument(
-                "-h", "--help", action="help",
-                help="show this help message and exit", **opts,
+                "-h",
+                "--help",
+                action="help",
+                help="show this help message and exit",
+                **opts,
             )
 
     def _install_help_flags(self) -> None:
@@ -445,9 +449,7 @@ class ParserNode(
         """Names of class Argument attrs to omit (view mixins override)."""
         return set()
 
-    def _prepare_argument(  # pylint: disable=unused-argument
-        self, key: str, arg: Argument
-    ) -> Argument:
+    def _prepare_argument(self, key: str, arg: Argument) -> Argument:
         """Hook to adjust an argument before attach (view mixins override)."""
         return arg
 
@@ -556,8 +558,8 @@ class ParserNode(
     def add_argument(
         self,
         key: str,
-        arg: Optional[Argument] = None,
-        attach_overrides: Optional[dict] = None,
+        arg: Argument | None = None,
+        attach_overrides: dict | None = None,
         **kwargs: Any,
     ) -> None:
         """Add an argument to this parser.
@@ -655,7 +657,7 @@ class ParserNode(
         """
         self.parser.error(message)
 
-    def cli_run(self, **kwargs: Any) -> None:  # pylint: disable=unused-argument
+    def cli_run(self, **kwargs: Any) -> None:
         """Execute the command implementation.
 
         This method should be overridden by subclasses to implement command behavior.

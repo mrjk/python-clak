@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any, Optional, Sequence
+from typing import Any, Sequence
 
 from .base import UIComponent
 from .flow import ContinuePrompt, WaitSpinner
@@ -13,7 +13,7 @@ from .prompt import ChoicePrompt, ConfirmPrompt, TextPrompt
 class UISession:
     """Factory shortcuts sharing a policy and component kwargs (streams...)."""
 
-    def __init__(self, policy: Optional[UIPolicy] = None, **component_kwargs):
+    def __init__(self, policy: UIPolicy | None = None, **component_kwargs):
         self.policy = policy or UIPolicy.auto()
         self.component_kwargs = component_kwargs
 
@@ -37,7 +37,7 @@ class UISession:
         """Ask for one item (see ``ChoicePrompt``)."""
         return self._run(self._make(ChoicePrompt, message, choices, **kwargs))
 
-    def pause(self, message: Optional[str] = None, **kwargs) -> bool:
+    def pause(self, message: str | None = None, **kwargs) -> bool:
         """Continue / quit pause (see ``ContinuePrompt``)."""
         args = (message,) if message else ()
         return self._run(self._make(ContinuePrompt, *args, **kwargs))

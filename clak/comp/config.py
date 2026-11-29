@@ -163,7 +163,7 @@ def resolve_work_dir(ctx) -> Path:
     return work_dir
 
 
-class WorkDirMixin:  # pylint: disable=too-few-public-methods
+class WorkDirMixin:
     """``-W/--work-dir`` flag: run as if started in another directory.
 
     Defaults to the current directory inherited from the parent process.
@@ -177,7 +177,7 @@ class WorkDirMixin:  # pylint: disable=too-few-public-methods
         help="Run as if started in this directory (default: current directory)",
     )
 
-    def cli_hook__work_dir(self, instance, ctx, **_):  # pylint: disable=unused-argument
+    def cli_hook__work_dir(self, instance, ctx, **_):
         """Apply ``--work-dir`` once and expose it on ctx."""
         ctx.work_dir = str(resolve_work_dir(ctx))
 
@@ -190,7 +190,7 @@ class WorkDirMixin:  # pylint: disable=too-few-public-methods
 _XDG_PATH_FLAGS = frozenset({"conf_file", "data_dir", "cache_dir", "log_dir"})
 
 
-class _XDGPathMixin:  # pylint: disable=too-few-public-methods
+class _XDGPathMixin:
     """Shared helpers for XDG path mixins.
 
     Each subclass declares one ``Argument`` named after a
@@ -212,7 +212,7 @@ class _XDGPathMixin:  # pylint: disable=too-few-public-methods
         return arg
 
 
-class XDGConfFileMixin(_XDGPathMixin):  # pylint: disable=too-few-public-methods
+class XDGConfFileMixin(_XDGPathMixin):
     """``--conf-file`` flag and config-file loading.
 
     Default: ``$XDG_CONFIG_HOME/<app>/config.yaml``, where ``<app>`` comes
@@ -311,7 +311,7 @@ class XDGConfFileMixin(_XDGPathMixin):  # pylint: disable=too-few-public-methods
         ctx.config = ctx.plugins.get("config", {})
 
 
-class XDGDataDirMixin(_XDGPathMixin):  # pylint: disable=too-few-public-methods
+class XDGDataDirMixin(_XDGPathMixin):
     """``--data-dir`` flag, default ``$XDG_DATA_HOME/<app>``."""
 
     data_dir = Argument(
@@ -320,7 +320,7 @@ class XDGDataDirMixin(_XDGPathMixin):  # pylint: disable=too-few-public-methods
     )
 
 
-class XDGCacheDirMixin(_XDGPathMixin):  # pylint: disable=too-few-public-methods
+class XDGCacheDirMixin(_XDGPathMixin):
     """``--cache-dir`` flag, default ``$XDG_CACHE_HOME/<app>``."""
 
     cache_dir = Argument(
@@ -329,7 +329,7 @@ class XDGCacheDirMixin(_XDGPathMixin):  # pylint: disable=too-few-public-methods
     )
 
 
-class XDGLogDirMixin(_XDGPathMixin):  # pylint: disable=too-few-public-methods
+class XDGLogDirMixin(_XDGPathMixin):
     """``--log-dir`` flag, default ``$XDG_CACHE_HOME/<app>/logs``."""
 
     log_dir = Argument(

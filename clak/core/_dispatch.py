@@ -5,7 +5,7 @@ import logging
 import shlex
 import sys
 import traceback
-from typing import Any, Dict, List, Optional, Union
+from typing import Any
 
 from clak import exception
 from clak.core.argp import format_argument_error
@@ -29,7 +29,7 @@ class Dispatcher:
         self.ctx = None
 
     def parse_args(
-        self, args: Optional[Union[str, List[str], Dict[str, Any]]] = None
+        self, args: str | list[str] | dict[str, Any] | None = None
     ) -> argparse.Namespace:
         """Parse command line arguments.
 
@@ -61,9 +61,9 @@ class Dispatcher:
 
         return parser.parse_args(args)
 
-    def dispatch(  # pylint: disable=too-many-branches,too-many-statements,too-many-locals
+    def dispatch(
         self,
-        args: Optional[Union[str, List[str], Dict[str, Any]]] = None,
+        args: str | list[str] | dict[str, Any] | None = None,
         trace: bool = False,
         **_: Any,
     ) -> Any:
@@ -112,14 +112,13 @@ class Dispatcher:
                 data = self.cli_execute(args=args, settings=settings)
 
                 # Imported here: core does not depend on views at import time.
-                # pylint: disable-next=import-outside-toplevel
                 from clak.views.base import render_result
 
                 render_result(data, cli_leaf, self.ctx.view_settings)
 
                 return data
 
-            except Exception as err:  # pylint: disable=broad-exception-caught
+            except Exception as err:
                 error = err
             except KeyboardInterrupt as err:
                 if trace is True:
@@ -141,10 +140,10 @@ class Dispatcher:
         logger.critical("Error: %s", error)
         sys.exit(1)
 
-    def cli_execute(  # pylint: disable=too-many-locals,too-many-statements
+    def cli_execute(
         self,
-        args: Optional[Dict[str, Any]] = None,
-        settings: Optional[ClakSettings] = None,
+        args: dict[str, Any] | None = None,
+        settings: ClakSettings | None = None,
     ) -> Any:
         """Execute the command with given arguments.
 
@@ -214,7 +213,7 @@ class Dispatcher:
 
             logger.info("Processing node %d:%s.%s", idx, walk_node, fn_group_name)
 
-            hook_list.update(walk_node._cli_hooks)  # pylint: disable=protected-access
+            hook_list.update(walk_node._cli_hooks)
 
             ctx.cli_parent = hierarchy[-2] if len(hierarchy) > 1 else None
             ctx.cli_parents = hierarchy[:idx]

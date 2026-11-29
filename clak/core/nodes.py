@@ -36,7 +36,7 @@ class Node:
     name: str = None
     parent: "Node" = None
 
-    class Meta:  # pylint: disable=too-few-public-methods
+    class Meta:
         """Class-level configuration overrides (empty container)."""
 
     def __init__(self, name=None, parent=None):

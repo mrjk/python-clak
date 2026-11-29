@@ -1,7 +1,5 @@
 """Tests for Meta.parse_intermixed (Unix-style flag/positional mix on leaves)."""
 
-# pylint: disable=missing-class-docstring,missing-function-docstring,too-few-public-methods
-
 import argparse
 
 import pytest

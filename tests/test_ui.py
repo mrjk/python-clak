@@ -2,7 +2,14 @@ import io
 
 import pytest
 
-from clak.ui import ChoicePrompt, ConfirmPrompt, ContinuePrompt, TextPrompt, UIAbort, WaitSpinner
+from clak.ui import (
+    ChoicePrompt,
+    ConfirmPrompt,
+    ContinuePrompt,
+    TextPrompt,
+    UIAbort,
+    WaitSpinner,
+)
 
 
 def io_(text):
@@ -50,25 +57,29 @@ def test_wait_non_interactive():
 # Policy
 # ============================
 
-from clak.ui import (  # noqa: E402  pylint: disable=wrong-import-position
+from clak.ui import (
     NO_ANSWER,
-    ChoicePrompt as _Choice,
     DefaultsResponder,
     MappingResponder,
     Question,
-    TextPrompt as _Text,
     UINoInputError,
     UIPolicy,
     UISession,
     YesResponder,
     detect_interactive,
 )
+from clak.ui import (
+    ChoicePrompt as _Choice,
+)
+from clak.ui import (
+    TextPrompt as _Text,
+)
 
 
 class _NoRead(io.StringIO):
     """stdin that fails the test if anything reads from it."""
 
-    def readline(self, *a, **k):  # pylint: disable=arguments-differ
+    def readline(self, *a, **k):
         raise AssertionError("stdin must not be read")
 
 
@@ -88,7 +99,10 @@ def test_responders():
     assert DefaultsResponder()(q) is NO_ANSWER
     assert DefaultsResponder()(Question("confirm", "ok?", default=False)) is False
     assert DefaultsResponder()(Question("text", "n", required=False)) is None
-    assert DefaultsResponder()(Question("confirm", "x", default=True, dangerous=True)) is NO_ANSWER
+    assert (
+        DefaultsResponder()(Question("confirm", "x", default=True, dangerous=True))
+        is NO_ANSWER
+    )
     assert MappingResponder({"a": 1})(Question("text", "a")) == 1
     assert MappingResponder({})(Question("text", "a")) is NO_ANSWER
 
@@ -116,7 +130,9 @@ def test_hint_in_error():
     with pytest.raises(UINoInputError, match=r"\(use --interactive\)"):
         _Text("n", policy=pol, **_never()).ask()
     with pytest.raises(UINoInputError, match=r"\(pass --yes\)"):
-        ConfirmPrompt("del?", dangerous=True, default=True, policy=pol, **_never()).ask()
+        ConfirmPrompt(
+            "del?", dangerous=True, default=True, policy=pol, **_never()
+        ).ask()
 
 
 def test_assume_yes():
@@ -144,7 +160,9 @@ def test_continue_and_spinner_follow_policy():
 
 
 def test_session_binds_policy():
-    ui = UISession(UIPolicy.never(assume_yes=True), stdin=_NoRead(), stderr=io.StringIO())
+    ui = UISession(
+        UIPolicy.never(assume_yes=True), stdin=_NoRead(), stderr=io.StringIO()
+    )
     assert ui.confirm("ok?") is True
     assert ui.text("n", default="d") == "d"
     assert ui.choice("c", ["a", "b"], default="a") == "a"

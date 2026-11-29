@@ -1,11 +1,9 @@
 """Composite view: ordered sections of tables and text."""
 
-# pylint: disable=too-few-public-methods
-
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import List, Optional, Sequence, Tuple
+from typing import Sequence
 
 from clak.runtime.rich_style import render_markup_text
 from clak.runtime.settings import color_backend_uses_rich
@@ -36,7 +34,7 @@ _PRIMARY_TABLE_SETTINGS = frozenset(
 )
 _LIST_ONLY_SETTINGS = frozenset({"expand_keys"})
 
-Section = Tuple[str, ClakView, dict]
+Section = tuple[str, ClakView, dict]
 
 _SECTION_KINDS = (
     (ListView, "list"),
@@ -62,7 +60,7 @@ def _as_section_meta(raw) -> dict:
         return {}
     if not isinstance(raw, Mapping):
         raise TypeError(
-            "CompositeView section meta must be a mapping, " f"got {type(raw).__name__}"
+            f"CompositeView section meta must be a mapping, got {type(raw).__name__}"
         )
     meta = {}
     for key in ("title", "description"):
@@ -90,7 +88,7 @@ def _format_section_header(meta: Mapping) -> str:
     return "\n".join(lines)
 
 
-def normalize_sections(sections) -> List[Section]:
+def normalize_sections(sections) -> list[Section]:
     """Normalize section specs to ``(name, ClakView, meta)`` triples."""
     if sections is None:
         return []
@@ -100,7 +98,7 @@ def normalize_sections(sections) -> List[Section]:
             f"(name, ClakView[, meta]), got {type(sections).__name__}"
         )
 
-    result: List[Section] = []
+    result: list[Section] = []
     for index, item in enumerate(sections):
         if isinstance(item, ClakView):
             result.append((f"section_{index}", item, {}))
@@ -146,7 +144,7 @@ class CompositeView(ClakView):
         "yaml_cells": True,
     }
 
-    def __init__(self, sections=None, *, primary: Optional[str] = None, **kwargs):
+    def __init__(self, sections=None, *, primary: str | None = None, **kwargs):
         super().__init__(payload=sections, **kwargs)
         self.primary_name = primary
 

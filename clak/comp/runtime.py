@@ -20,7 +20,7 @@ UI settings (:func:`clak.comp.ui.set_ui_settings`), which
 import logging
 import os
 import sys
-from typing import IO, Any, Mapping, Optional
+from typing import IO, Any, Mapping
 
 from clak.common import to_boolean
 from clak.comp.ui import set_ui_settings
@@ -34,7 +34,7 @@ INTERACTIVE_ENV = "CLAK_INTERACTIVE"
 INTERACTIVE_CHOICES = ("auto", "always", "never")
 
 
-def _env_interactive(env: Mapping[str, str]) -> Optional[str]:
+def _env_interactive(env: Mapping[str, str]) -> str | None:
     """Parse ``$CLAK_INTERACTIVE`` into auto/always/never, or None."""
     raw = str(env.get(INTERACTIVE_ENV, "")).strip().lower()
     if not raw:
@@ -50,9 +50,9 @@ def _env_interactive(env: Mapping[str, str]) -> Optional[str]:
 
 def resolve_runtime(
     args: Mapping[str, Any],
-    env: Optional[Mapping[str, str]] = None,
-    stdin: Optional[IO[str]] = None,
-    stderr: Optional[IO[str]] = None,
+    env: Mapping[str, str] | None = None,
+    stdin: IO[str] | None = None,
+    stderr: IO[str] | None = None,
 ) -> dict:
     """Resolve runtime flags (pure function, no side effects).
 
@@ -99,7 +99,7 @@ def resolve_runtime(
     }
 
 
-class RuntimeOptMixin:  # pylint: disable=too-few-public-methods
+class RuntimeOptMixin:
     """``--interactive``, ``--no-input`` and ``-y/--yes`` flags."""
 
     yes = Argument(
@@ -128,7 +128,7 @@ class RuntimeOptMixin:  # pylint: disable=too-few-public-methods
         help="Never prompt; use defaults or fail (same as --interactive=never)",
     )
 
-    def cli_hook__runtime(self, instance, ctx, **_):  # pylint: disable=unused-argument
+    def cli_hook__runtime(self, instance, ctx, **_):
         """Resolve runtime flags and publish them on ctx."""
         values = resolve_runtime(vars(ctx.args), stdin=sys.stdin, stderr=sys.stderr)
         ctx.plugins["runtime"] = values

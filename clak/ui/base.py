@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import sys
-from typing import IO, TYPE_CHECKING, Any, Optional
+from typing import IO, TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from .policy import UIPolicy
@@ -23,10 +23,10 @@ class UIComponent:
     def __init__(
         self,
         *,
-        stdin: Optional[IO[str]] = None,
-        stderr: Optional[IO[str]] = None,
-        interactive: Optional[bool] = None,
-        policy: Optional["UIPolicy"] = None,
+        stdin: IO[str] | None = None,
+        stderr: IO[str] | None = None,
+        interactive: bool | None = None,
+        policy: UIPolicy | None = None,
     ):
         self.stdin = stdin
         self.stderr = stderr
@@ -53,7 +53,7 @@ class UIComponent:
         if self.policy is not None:
             return self.policy.interactive
         # Local import: policy imports this module.
-        from .policy import (  # pylint: disable=import-outside-toplevel
+        from .policy import (
             detect_interactive,
         )
 
@@ -84,7 +84,6 @@ class UIComponent:
         Without a policy nothing is decided here: the component reads input.
         Raises ``UINoInputError`` when prompting is forbidden and nobody answers.
         """
-        # pylint: disable=import-outside-toplevel
         from .policy import NO_ANSWER, Question
 
         if self.policy is None:

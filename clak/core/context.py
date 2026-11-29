@@ -1,6 +1,6 @@
 """Typed execution context passed to hooks, ``cli_group``, and ``cli_run``."""
 
-from typing import Any, Optional
+from typing import Any
 
 from clak.common import ObjectNamespace
 
@@ -18,7 +18,7 @@ class ClakContext(ObjectNamespace):
     space; both are plain dicts. ``cli_group`` receives ``**ctx.as_kwargs()``.
     """
 
-    def __init__(  # pylint: disable=too-many-arguments,too-many-locals
+    def __init__(
         self,
         *,
         registry: dict,
@@ -32,8 +32,8 @@ class ClakContext(ObjectNamespace):
         args: CliArgs,
         runtime: Any,
         settings: Any = None,
-        data: Optional[dict] = None,
-        plugins: Optional[dict] = None,
+        data: dict | None = None,
+        plugins: dict | None = None,
     ):
         super().__init__(
             registry=registry,
@@ -64,7 +64,6 @@ class ClakContext(ObjectNamespace):
         """OS/process facts (:class:`~clak.runtime.facts.FactsInfo`), built on first use."""
         facts = self.__dict__.get("facts")
         if facts is None:
-            # pylint: disable-next=import-outside-toplevel
             from clak.runtime.facts import detect_facts
 
             facts = self.__dict__["facts"] = detect_facts()

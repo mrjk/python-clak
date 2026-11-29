@@ -5,7 +5,7 @@ no clak dependency, so this folder can be copied as-is into any project.
 Prompts go to stderr by default so stdout stays clean for piped data.
 """
 
-from .base import UIComponent, UIAbort
+from .base import UIAbort, UIComponent
 from .flow import ContinuePrompt, WaitSpinner, prompt_continue, wait_spinner
 from .policy import (
     NO_ANSWER,

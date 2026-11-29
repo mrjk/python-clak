@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import sys
 from types import ModuleType
-from typing import Optional
 
 from clak.exception import ClakUserError
 
@@ -30,7 +29,7 @@ def install_hint(module: str) -> str:
     return f"pip install 'mrjk.clak[{extra}]'"
 
 
-def optional(module: str) -> Optional[ModuleType]:
+def optional(module: str) -> ModuleType | None:
     """Import *module* (dotted names allowed) or return None if missing."""
     try:
         __import__(module)

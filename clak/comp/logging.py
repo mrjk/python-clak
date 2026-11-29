@@ -45,7 +45,7 @@ Example:
             self.logger.warning("Hello World - Self")
             self.logger.error("Hello World - Self")
 
-            
+
 Without log_prefix set (by default):
 ```
  WARNING myapp.cli                 Hello World - App
@@ -301,7 +301,6 @@ class LoggingOptMixin:
         if not isinstance(value, str):
             raise TypeError(f"Log level must be a string or integer, got {type(value)}")
         # logging has no public name→level map on all supported Pythons.
-        # pylint: disable-next=protected-access
         name_to_level = logging._nameToLevel
         level = name_to_level.get(value.upper())
         if level is None:
@@ -373,9 +372,7 @@ class LoggingOptMixin:
             level=req,
         )
 
-    def cli_hook__logging(  # pylint: disable=too-many-locals,too-many-branches,too-many-statements
-        self, instance, ctx, **_
-    ):
+    def cli_hook__logging(self, instance, ctx, **_):
         "Inject or create logger into instance"
 
         logger.debug("Load Logging hook for %s", instance)

@@ -13,7 +13,7 @@ import socket
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FuturesTimeout
 from functools import cached_property
-from typing import Callable, Dict, List, Optional, TypeVar
+from typing import Callable, TypeVar
 
 logger = logging.getLogger("clak.facts")
 
@@ -29,7 +29,7 @@ except ImportError:  # pragma: no cover - non-Unix
     grp = None  # type: ignore
 
 
-def parse_facts_timeout(raw: Optional[str] = _UNSET) -> Optional[float]:
+def parse_facts_timeout(raw: str | None = _UNSET) -> float | None:
     """Return timeout seconds, or None for no timeout.
 
     Unset/empty -> 30s default.
@@ -49,9 +49,9 @@ def parse_facts_timeout(raw: Optional[str] = _UNSET) -> Optional[float]:
     return value
 
 
-def parse_os_release(path: str = "/etc/os-release") -> Dict[str, str]:
+def parse_os_release(path: str = "/etc/os-release") -> dict[str, str]:
     """Parse ``/etc/os-release`` into a key/value dict."""
-    data: Dict[str, str] = {}
+    data: dict[str, str] = {}
     try:
         with open(path, encoding="utf-8") as handle:
             lines = handle.readlines()
@@ -70,7 +70,7 @@ def parse_os_release(path: str = "/etc/os-release") -> Dict[str, str]:
     return data
 
 
-def _domain_from_fqdn(fqdn: str, hostname: str) -> Optional[str]:
+def _domain_from_fqdn(fqdn: str, hostname: str) -> str | None:
     if not fqdn or "." not in fqdn:
         return None
     if fqdn == hostname:
@@ -78,7 +78,7 @@ def _domain_from_fqdn(fqdn: str, hostname: str) -> Optional[str]:
     return fqdn.split(".", 1)[1] or None
 
 
-def _group_name(gid: int) -> Optional[str]:
+def _group_name(gid: int) -> str | None:
     if grp is None:
         return None
     try:
@@ -87,7 +87,7 @@ def _group_name(gid: int) -> Optional[str]:
         return None
 
 
-def _user_name(uid: int) -> Optional[str]:
+def _user_name(uid: int) -> str | None:
     if pwd is None:
         return None
     try:
@@ -96,16 +96,14 @@ def _user_name(uid: int) -> Optional[str]:
         return None
 
 
-def _groups_map(gids: List[int]) -> Dict[str, int]:
+def _groups_map(gids: list[int]) -> dict[str, int]:
     return {name: gid for gid in gids if (name := _group_name(gid))}
 
 
 class IdentityInfo:
     """Real or effective process identity (ids eager, NSS names lazy)."""
 
-    def __init__(  # pylint: disable=too-many-arguments
-        self, facts: "FactsInfo", *, uid, gid, group_ids, label
-    ):
+    def __init__(self, facts: FactsInfo, *, uid, gid, group_ids, label):
         self._facts = facts
         self._label = label
         self.uid = uid
@@ -125,17 +123,17 @@ class IdentityInfo:
         )
 
     @property
-    def user_name(self) -> Optional[str]:
+    def user_name(self) -> str | None:
         """Resolved user name for ``uid``, or None."""
         return self._names[0]
 
     @property
-    def group_name(self) -> Optional[str]:
+    def group_name(self) -> str | None:
         """Resolved primary group name for ``gid``, or None."""
         return self._names[1]
 
     @property
-    def groups(self) -> Dict[str, int]:
+    def groups(self) -> dict[str, int]:
         """Map of supplemental group name to gid."""
         return dict(self._names[2])
 
@@ -153,7 +151,7 @@ class FactsInfo:
 
     _CACHED = ("hostname", "_fqdn_domain", "distro", "identity", "running")
 
-    def __init__(self, timeout: Optional[float] = _UNSET):
+    def __init__(self, timeout: float | None = _UNSET):
         if timeout is _UNSET:
             timeout = parse_facts_timeout()
         self._timeout = None if timeout is not None and timeout < 0 else timeout
@@ -181,7 +179,7 @@ class FactsInfo:
         except FuturesTimeout:
             logger.warning("%s timed out after %ss", what, timeout)
             return fallback
-        except Exception as err:  # pylint: disable=broad-exception-caught
+        except Exception as err:
             logger.debug("%s failed: %s", what, err)
             return fallback
         logger.debug("%s finished: %r", what, result)
@@ -214,32 +212,32 @@ class FactsInfo:
         return self._fqdn_domain[0]
 
     @property
-    def domain(self) -> Optional[str]:
+    def domain(self) -> str | None:
         """Domain portion of ``fqdn``, or None."""
         return self._fqdn_domain[1]
 
     @cached_property
-    def distro(self) -> Dict[str, str]:
+    def distro(self) -> dict[str, str]:
         """Parsed ``/etc/os-release`` fields."""
         return parse_os_release()
 
     @property
-    def distro_id(self) -> Optional[str]:
+    def distro_id(self) -> str | None:
         """``ID`` from os-release."""
         return self.distro.get("ID")
 
     @property
-    def distro_name(self) -> Optional[str]:
+    def distro_name(self) -> str | None:
         """Pretty or short distro name from os-release."""
         return self.distro.get("PRETTY_NAME") or self.distro.get("NAME")
 
     @property
-    def distro_version(self) -> Optional[str]:
+    def distro_version(self) -> str | None:
         """Version id or version string from os-release."""
         return self.distro.get("VERSION_ID") or self.distro.get("VERSION")
 
     @property
-    def distro_like(self) -> Optional[str]:
+    def distro_like(self) -> str | None:
         """``ID_LIKE`` from os-release."""
         return self.distro.get("ID_LIKE")
 
@@ -279,6 +277,6 @@ class FactsInfo:
         return f"FactsInfo(timeout={self._timeout!r})"
 
 
-def detect_facts(timeout: Optional[float] = _UNSET) -> FactsInfo:
+def detect_facts(timeout: float | None = _UNSET) -> FactsInfo:
     """Return a facts shell; field resolution stays lazy."""
     return FactsInfo(timeout=timeout)

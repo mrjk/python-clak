@@ -217,7 +217,7 @@ def _custom_app(seen):
         batch = Argument("--batch", action="store_true", default=False)
         force = Argument("--force", action="store_true", default=False)
 
-        def cli_hook__ui(self, instance, ctx, **_):  # pylint: disable=unused-argument
+        def cli_hook__ui(self, instance, ctx, **_):
             set_ui_settings(
                 ctx,
                 interactive=not ctx.args.batch,

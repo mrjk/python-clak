@@ -1,7 +1,5 @@
 """Base view class and shared width / settings helpers."""
 
-# pylint: disable=too-few-public-methods
-
 from __future__ import annotations
 
 import logging
@@ -9,7 +7,7 @@ import re
 import textwrap
 from collections.abc import Mapping
 from pprint import pformat
-from typing import Any, Optional, Tuple
+from typing import Any
 
 logger = logging.getLogger(__name__)
 
@@ -110,7 +108,7 @@ def render_result(data, leaf, view_settings: dict) -> None:
     viewer.render(data, **view_settings)
 
 
-def normalize_width_mode(mode: Optional[str] = None) -> str:
+def normalize_width_mode(mode: str | None = None) -> str:
     """Return a canonical table width mode (``content`` / ``fit`` / ``terminal``).
 
     Accepts aliases ``min`` -> ``content`` and ``auto`` -> ``fit``.
@@ -159,12 +157,12 @@ def parse_line_length(value: Any = None):
 
 
 def resolve_view_width(
-    settings: Optional[Mapping[str, Any]] = None,
+    settings: Mapping[str, Any] | None = None,
     *,
-    width: Optional[str] = None,
-    term_width: Optional[int] = None,
-    stdout_tty: Optional[bool] = None,
-) -> Tuple[str, Optional[int]]:
+    width: str | None = None,
+    term_width: int | None = None,
+    stdout_tty: bool | None = None,
+) -> tuple[str, int | None]:
     """Resolve effective table width mode and optional terminal budget.
 
     Non-TTY stdout forces ``fit`` / ``terminal`` down to ``content`` (no wrap).
@@ -193,12 +191,12 @@ def resolve_view_width(
 
 
 def resolve_line_length(
-    settings: Optional[Mapping[str, Any]] = None,
+    settings: Mapping[str, Any] | None = None,
     *,
     line_length: Any = None,
-    term_width: Optional[int] = None,
-    stdout_tty: Optional[bool] = None,
-) -> Tuple[bool, Optional[int]]:
+    term_width: int | None = None,
+    stdout_tty: bool | None = None,
+) -> tuple[bool, int | None]:
     """Resolve whether to wrap text and the column budget.
 
     ``nowrap`` or non-TTY stdout: no wrap. ``terminal``: wrap to ``term_width``.

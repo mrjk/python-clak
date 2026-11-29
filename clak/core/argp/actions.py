@@ -5,7 +5,6 @@ from __future__ import annotations
 import argparse
 
 
-# pylint: disable-next=protected-access
 class SubParsersAction(argparse._SubParsersAction):
     """``add_subparsers`` action that can expand unambiguous command prefixes.
 

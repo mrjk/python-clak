@@ -5,9 +5,8 @@ from __future__ import annotations
 import itertools
 import threading
 import time
-from typing import Optional
 
-from .base import UIComponent, UIAbort
+from .base import UIAbort, UIComponent
 
 QUIT_WORDS = frozenset({"q", "quit", "n", "no", "exit"})
 
@@ -57,12 +56,14 @@ class WaitSpinner(UIComponent):
 
     FRAMES = "|/-\\"
 
-    def __init__(self, message: str = "Please wait", *, interval: float = 0.1, **kwargs):
+    def __init__(
+        self, message: str = "Please wait", *, interval: float = 0.1, **kwargs
+    ):
         super().__init__(**kwargs)
         self.message = message
         self.interval = interval
         self._stop = threading.Event()
-        self._thread: Optional[threading.Thread] = None
+        self._thread: threading.Thread | None = None
 
     def _spin(self) -> None:
         for frame in itertools.cycle(self.FRAMES):
@@ -97,7 +98,7 @@ class WaitSpinner(UIComponent):
         with self:
             time.sleep(seconds)
 
-    def __enter__(self) -> "WaitSpinner":
+    def __enter__(self) -> WaitSpinner:
         self.start()
         return self
 
@@ -105,7 +106,9 @@ class WaitSpinner(UIComponent):
         self.stop("failed" if exc_type else "done")
 
 
-def prompt_continue(message: str = "Press Enter to continue, q to quit", **kwargs) -> bool:
+def prompt_continue(
+    message: str = "Press Enter to continue, q to quit", **kwargs
+) -> bool:
     """Shortcut for ``ContinuePrompt(message, **kwargs).ask()``."""
     return ContinuePrompt(message, **kwargs).ask()
 

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any, Callable, Optional, Sequence
+from typing import Any, Callable, Sequence
 
 from .base import UIAbort, UIComponent
 from .policy import NO_ANSWER
@@ -19,8 +19,8 @@ class TextPrompt(UIComponent):
         message: str,
         *,
         default: Any = None,
-        cast: Optional[Callable[[str], Any]] = None,
-        validate: Optional[Callable[[Any], Any]] = None,
+        cast: Callable[[str], Any] | None = None,
+        validate: Callable[[Any], Any] | None = None,
         required: bool = True,
         max_tries: int = 3,
         **kwargs,
@@ -70,7 +70,7 @@ class ConfirmPrompt(UIComponent):
         self,
         message: str,
         *,
-        default: Optional[bool] = None,
+        default: bool | None = None,
         dangerous: bool = False,
         **kwargs,
     ):
@@ -107,7 +107,7 @@ class ChoicePrompt(UIComponent):
         message: str,
         choices: Sequence[Any],
         *,
-        default: Optional[Any] = None,
+        default: Any | None = None,
         max_tries: int = 3,
         **kwargs,
     ):

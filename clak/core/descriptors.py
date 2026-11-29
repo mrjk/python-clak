@@ -9,10 +9,13 @@ import copy
 import inspect
 import logging
 from argparse import SUPPRESS
-from typing import Any, Dict, Optional, Tuple
+from typing import TYPE_CHECKING, Any
 
 from clak.common import CleandocProxy, deindent_docstring
 from clak.core.help_render import HelpArg
+
+if TYPE_CHECKING:
+    from clak.core.parser import ParserNode
 
 logger = logging.getLogger(__name__)
 
@@ -63,7 +66,7 @@ def _parser_add_target(parser, help_group_title, exclusive_key):
         groups = getattr(parser, "_clak_argument_groups", None)
         if groups is None:
             groups = {}
-            setattr(parser, "_clak_argument_groups", groups)
+            parser._clak_argument_groups = groups
         if help_group_title not in groups:
             groups[help_group_title] = parser.add_argument_group(help_group_title)
         target = groups[help_group_title]
@@ -71,7 +74,7 @@ def _parser_add_target(parser, help_group_title, exclusive_key):
         exclusive_groups = getattr(parser, "_clak_exclusive_groups", None)
         if exclusive_groups is None:
             exclusive_groups = {}
-            setattr(parser, "_clak_exclusive_groups", exclusive_groups)
+            parser._clak_exclusive_groups = exclusive_groups
         # Nest under the help section when present; key by (parent id, name)
         # so the same exclusive name can exist under different help titles.
         exclusive_cache_key = (id(target), exclusive_key)
@@ -83,7 +86,7 @@ def _parser_add_target(parser, help_group_title, exclusive_key):
     return target
 
 
-class _Fn:  # pylint: disable=too-few-public-methods
+class _Fn:
     """Keep the ``*args`` / ``**kwargs`` a descriptor was declared with."""
 
     def __init__(self, *args, **kwargs):
@@ -104,7 +107,7 @@ class ArgParseItem(_Fn):
     _destination: str = None
 
     @property
-    def destination(self) -> Optional[str]:
+    def destination(self) -> str | None:
         """Get the destination name for this argument.
 
         Returns:
@@ -143,7 +146,7 @@ class ArgParseItem(_Fn):
 
         return key
 
-    def build_params(self, dest: str) -> Tuple[tuple, dict]:
+    def build_params(self, dest: str) -> tuple[tuple, dict]:
         """Build parameter dictionary for argument parser.
 
         Args:
@@ -244,7 +247,7 @@ class Argument(ArgParseItem):
             return (f"-{dest}",)
         return (f"--{dest}",)
 
-    def suppress_attach_overrides(self, extra: Optional[dict] = None) -> dict:
+    def suppress_attach_overrides(self, extra: dict | None = None) -> dict:
         """Attach-time overrides so a copy does not overwrite an outer dest.
 
         Do not set required unless the source flag is required: some argparse
@@ -261,7 +264,7 @@ class Argument(ArgParseItem):
         self,
         key: str,
         config: "ParserNode",
-        attach_overrides: Optional[dict] = None,
+        attach_overrides: dict | None = None,
     ) -> argparse.Action:
         """Create and add an argument to the parser.
 
@@ -301,7 +304,8 @@ class Argument(ArgParseItem):
         action = target.add_argument(*args, **_kwargs_for_add_argument(kwargs, parser))
         help_args = getattr(config, "help_args", None)
         if help_args is not None:
-            help_args.append(HelpArg.from_action(action, group=help_group_title, advanced=advanced)
+            help_args.append(
+                HelpArg.from_action(action, group=help_group_title, advanced=advanced)
             )
         return action
 
@@ -455,7 +459,7 @@ class SubParser(ArgParseItem):
         return child
 
 
-def first_doc_line(text: Optional[str]) -> str:
+def first_doc_line(text: str | None) -> str:
     """Get the first non-empty line from a text string.
 
     Args:
@@ -481,8 +485,8 @@ def first_doc_line(text: Optional[str]) -> str:
 
 
 def prepare_docstring(
-    text: Optional[str], variables: Optional[Dict[str, Any]] = None, reindent: str = ""
-) -> Optional[str]:
+    text: str | None, variables: dict[str, Any] | None = None, reindent: str = ""
+) -> str | None:
     """Prepare a docstring by deindenting and formatting with variables.
 
     Args:
@@ -523,5 +527,5 @@ def prepare_docstring(
     return text
 
 
-class MetaSetting(_Fn):  # pylint: disable=too-few-public-methods
+class MetaSetting(_Fn):
     "A setting that is used to configure a node"

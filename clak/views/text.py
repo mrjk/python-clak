@@ -1,7 +1,5 @@
 """Text views: Pprint, Raw, Markdown, Rst."""
 
-# pylint: disable=too-few-public-methods
-
 from __future__ import annotations
 
 import textwrap
@@ -48,7 +46,6 @@ _FG_MARKDOWN_CLS = None
 
 def _fg_markdown_class(rich_markdown, rich_syntax):
     """Markdown subclass: fenced/indented code is fg-only Syntax, no pane pad."""
-    # pylint: disable=global-statement
     global _FG_MARKDOWN_CLS
     if _FG_MARKDOWN_CLS is not None:
         return _FG_MARKDOWN_CLS
@@ -56,7 +53,7 @@ def _fg_markdown_class(rich_markdown, rich_syntax):
     class FgOnlyCodeBlock(rich_markdown.CodeBlock):
         """Code fence renderer that never paints a theme pane background."""
 
-        def __rich_console__(self, console, options):  # pylint: disable=unused-argument
+        def __rich_console__(self, console, options):
             code = str(self.text).rstrip()
             yield rich_syntax.Syntax(
                 code,
@@ -90,7 +87,7 @@ def render_markdown_text(
     """Render markdown source to terminal text via rich (fg-only code)."""
     rich_console = require("rich.console", "Markdown rendering")
     rich_markdown = require("rich.markdown", "Markdown rendering")
-    import rich.syntax as rich_syntax  # pylint: disable=import-outside-toplevel
+    import rich.syntax as rich_syntax
 
     wrap, budget = resolve_line_length(
         line_length=line_length, term_width=term_width, stdout_tty=stdout_tty
@@ -131,7 +128,7 @@ def render_rst_text(text: str, line_length=None, term_width=None, stdout_tty=Non
 
 def _rst_doctree_to_text(node) -> str:
     """Walk a docutils doctree into readable plain text."""
-    import docutils.nodes as docnodes  # pylint: disable=import-outside-toplevel
+    import docutils.nodes as docnodes
 
     def walk(n, list_prefix=None):
         if isinstance(n, (docnodes.system_message, docnodes.comment)):

@@ -10,4 +10,4 @@ output: "Store name 'Bob' in config file: test.conf\nAppMain.__doc__: str(object
   \ handler.\nOtherwise, returns the result of object.__str__() (if defined)\nor repr(object).\n\
   encoding defaults to sys.getdefaultencoding().\nerrors defaults to 'strict'.\nFile\
   \ docstring message: \nThis is a single level demo of an application with two arguments.\n\
-  \nPurpose: \n  - Show a very basic command line\n\n"
+  \nPurpose:\n  - Show a very basic command line\n\n"

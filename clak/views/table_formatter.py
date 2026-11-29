@@ -4,11 +4,11 @@ Table view classes for pretty-printing data structures.
 Classes:
     _TableFormatter: Abstract base class for table views
         Provides common functionality for rendering data in tabular format.
-        
+
     TableShowFormatter: Table view for single data items
         Renders individual dictionaries or sequences as tables.
-        
-    TableListFormatter: Table view for lists of data items 
+
+    TableListFormatter: Table view for lists of data items
         Renders collections of dictionaries or sequences as tables.
 """
 
@@ -43,7 +43,6 @@ def _new_table():
     ColorTable uses colorama, which patches stdout/stderr and appends a reset
     code to each line: never use it when colors are off (regression tests).
     """
-    # pylint: disable=import-outside-toplevel
     if ClakSettings.current().colors:
         try:
             from prettytable.colortable import ColorTable, Themes
@@ -67,7 +66,7 @@ def format_structured(rows, headers, fmt):
     return dump([dict(zip(headers, row)) for row in rows], fmt) + "\n"
 
 
-def _apply_prettytable_width(  # pylint: disable=too-many-arguments,too-many-positional-arguments
+def _apply_prettytable_width(
     table,
     width=DEFAULT_WIDTH_MODE,
     term_width=None,
@@ -184,15 +183,13 @@ def _pin_column_widths(field_names, natural_widths, widths, wrap_fields):
     return min_width, max_width
 
 
-def _apply_column_wrap(
-    table, mode, term_width, wrap_fields, wrap_min
-):  # pylint: disable=too-many-locals
+def _apply_column_wrap(table, mode, term_width, wrap_fields, wrap_min):
     """Fit table by shrinking wrap columns in order, then dumping leftover."""
     if not table.field_names or not wrap_fields:
         return
 
     measured = table.get_string()
-    natural_widths = list(table._widths)  # pylint: disable=protected-access
+    natural_widths = list(table._widths)
     if not natural_widths:
         return
 
@@ -223,8 +220,8 @@ def _apply_column_wrap(
     # PrettyTable 3.x min_width/max_width setters take a single int;
     # per-column dicts go on the private maps. Table-level min/max stay on
     # wrap=all only; pins already encode the budget here.
-    table._min_width = min_width  # pylint: disable=protected-access
-    table._max_width = max_width  # pylint: disable=protected-access
+    table._min_width = min_width
+    table._max_width = max_width
 
     if mode != "terminal":
         return
@@ -238,8 +235,8 @@ def _apply_column_wrap(
     widths[first] += delta
     min_width[first] = widths[first]
     max_width[first] = widths[first]
-    table._min_width = min_width  # pylint: disable=protected-access
-    table._max_width = max_width  # pylint: disable=protected-access
+    table._min_width = min_width
+    table._max_width = max_width
 
 
 class _TableFormatter(ABC):
@@ -279,9 +276,7 @@ class _TableFormatter(ABC):
             print(out)
         return out
 
-    def table_render_show(
-        self, data, **view_options
-    ):  # pylint: disable=too-many-locals
+    def table_render_show(self, data, **view_options):
         "Create a PrettyTable instance, configure it and print it"
 
         _view_options = dict(self.view_options)
@@ -340,7 +335,6 @@ class _TableFormatter(ABC):
 
         count = None
         for idx, line in enumerate(data):
-
             if not isinstance(line, Sequence):
                 raise ValueError(f"Line {idx} must be a list, got {type(line)}")
 
@@ -398,7 +392,7 @@ class TableShowFormatter(_TableFormatter):
         "yaml_cells": True,
     }
 
-    def process_table(  # pylint: disable=too-many-arguments,too-many-positional-arguments
+    def process_table(
         self,
         data,
         columns=None,
@@ -470,7 +464,6 @@ class TableListFormatter(_TableFormatter):
         "yaml_cells": True,
     }
 
-    # pylint: disable=too-many-branches,too-many-arguments,too-many-positional-arguments,too-many-statements
     def process_table(
         self,
         data,

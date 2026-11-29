@@ -5,6 +5,7 @@ from clak import Argument, Command, Parser
 
 class AppCommand1(Parser):  # (1)!
     "Command 1, which says hello"
+
     force = Argument("--force", "-f", action="store_true", help="Force")  # (2)!
 
     def cli_run(self, force=None, **_):  # (3)!
@@ -14,6 +15,7 @@ class AppCommand1(Parser):  # (1)!
 
 class AppCommand2(Parser):  # (4)!
     "Command 2, with option and positional arguments"
+
     aliases = Argument("--alias", "-a", action="append", help="Alias")  # (5)!
     name = Argument("NAME", help="Name")
 

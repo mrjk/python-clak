@@ -3,17 +3,15 @@
 """
 This is a demo that illustrate a basic usage of Meta class.
 
-Purpose: 
+Purpose:
   - Illustrate how to use Meta to customize parser behavior
 """
 
 import sys
 
-import clak.exception as exception
-
 # import os
 # import logging
-from clak import Argument, Command, Parser
+from clak import Command, Parser
 
 # logger = logging.getLogger(__name__)
 
@@ -74,6 +72,5 @@ class AppMain(Parser):
 
 
 if __name__ == "__main__":
-
     # Instanciate your app, parse command line and run appropiate command.
     AppMain()

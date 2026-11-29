@@ -278,10 +278,10 @@ def test_color_backend_rich_missing_raises(monkeypatch):
 
 
 def test_terminal_size_prefers_clak_columns(monkeypatch):
-    from clak.core.help_render import (  # pylint: disable=import-outside-toplevel
+    from clak.core.help_render import (
         _help_width,
     )
-    from clak.runtime.runtime import (  # pylint: disable=import-outside-toplevel
+    from clak.runtime.runtime import (
         terminal_size,
     )
 
