@@ -37,6 +37,24 @@ class ArgumentParser(argparse.ArgumentParser):
         self.parse_intermixed: bool = parse_intermixed
         self._intermixed_reentrant = False
         self.clak_help_renderer: Any = None
+        self._validating_action = False
+
+    def add_argument(self, *args, **kwargs):
+        # argparse builds a HelpFormatter per call only to validate the
+        # metavar; skip its terminal-size lookup (a syscall) in that case.
+        self._validating_action = True
+        try:
+            return super().add_argument(*args, **kwargs)
+        finally:
+            self._validating_action = False
+
+    def _get_formatter(self):
+        if self._validating_action:
+            try:
+                return self.formatter_class(prog=self.prog, width=80)
+            except TypeError:  # custom formatter without a ``width`` option
+                pass
+        return super()._get_formatter()
 
     def format_help(self):
         renderer = self.clak_help_renderer
