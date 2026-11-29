@@ -26,38 +26,88 @@ Secondary entry points: ``clak.exception``, ``clak.views`` (view classes),
 ``clak.views``, ``clak.comp``.
 """
 
-from clak.comp.api import ApiEndpointMixin, ApiServeCmd, ApiServerMixin
-from clak.comp.completion import CompCmdRender, CompRenderCmdMixin, CompRenderOptMixin
-from clak.comp.config import (
-    WorkDirMixin,
-    XDGCacheDirMixin,
-    XDGConfFileMixin,
-    XDGDataDirMixin,
-    XDGLogDirMixin,
-)
-from clak.comp.help import LongHelpMixin, RichHelpMixin
-from clak.comp.logging import LoggingOptMixin
-from clak.comp.runtime import RuntimeOptMixin
-from clak.comp.views import (
-    CompositeViewMixin,
-    DataViewMixin,
-    ListViewMixin,
-    MarkdownViewMixin,
-    PprintViewMixin,
-    RawViewMixin,
-    RstViewMixin,
-    ShowViewMixin,
-)
+from typing import TYPE_CHECKING
+
 from clak.core.argp import ONE_OR_MORE, OPTIONAL, SUPPRESS, ZERO_OR_MORE
 from clak.core.descriptors import Arg, Argument, Opt, SubParser
 from clak.core.help_render import RecursiveHelpFormatter
 from clak.core.parser import Command, Parser, ParserNode
 
+if TYPE_CHECKING:
+    from clak.comp.api import ApiEndpointMixin, ApiServeCmd, ApiServerMixin
+    from clak.comp.completion import (
+        CompCmdRender,
+        CompRenderCmdMixin,
+        CompRenderOptMixin,
+    )
+    from clak.comp.config import (
+        WorkDirMixin,
+        XDGCacheDirMixin,
+        XDGConfFileMixin,
+        XDGDataDirMixin,
+        XDGLogDirMixin,
+    )
+    from clak.comp.help import LongHelpMixin, RichHelpMixin
+    from clak.comp.logging import LoggingOptMixin
+    from clak.comp.runtime import RuntimeOptMixin
+    from clak.comp.views import (
+        CompositeViewMixin,
+        DataViewMixin,
+        ListViewMixin,
+        MarkdownViewMixin,
+        PprintViewMixin,
+        RawViewMixin,
+        RstViewMixin,
+        ShowViewMixin,
+    )
+
+
+_LAZY_EXPORTS = {
+    "ApiEndpointMixin": "clak.comp.api",
+    "ApiServeCmd": "clak.comp.api",
+    "ApiServerMixin": "clak.comp.api",
+    "CompCmdRender": "clak.comp.completion",
+    "CompRenderCmdMixin": "clak.comp.completion",
+    "CompRenderOptMixin": "clak.comp.completion",
+    "WorkDirMixin": "clak.comp.config",
+    "XDGCacheDirMixin": "clak.comp.config",
+    "XDGConfFileMixin": "clak.comp.config",
+    "XDGDataDirMixin": "clak.comp.config",
+    "XDGLogDirMixin": "clak.comp.config",
+    "LongHelpMixin": "clak.comp.help",
+    "RichHelpMixin": "clak.comp.help",
+    "LoggingOptMixin": "clak.comp.logging",
+    "RuntimeOptMixin": "clak.comp.runtime",
+    "CompositeViewMixin": "clak.comp.views",
+    "DataViewMixin": "clak.comp.views",
+    "ListViewMixin": "clak.comp.views",
+    "MarkdownViewMixin": "clak.comp.views",
+    "PprintViewMixin": "clak.comp.views",
+    "RawViewMixin": "clak.comp.views",
+    "RstViewMixin": "clak.comp.views",
+    "ShowViewMixin": "clak.comp.views",
+}
+
+
+def _lazy_export(name):
+    """Import an optional component on first access (keeps ``import clak`` light)."""
+    module = _LAZY_EXPORTS.get(name)
+    if module is None:
+        return None
+    from importlib import import_module
+
+    value = getattr(import_module(module), name)
+    globals()[name] = value
+    return value
+
 
 def __getattr__(name):
-    """Resolve ``__version__`` lazily (importlib.metadata is slow to import)."""
+    """Resolve ``__version__`` and the optional ``clak.comp`` exports lazily."""
     if name != "__version__":
-        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+        value = _lazy_export(name)
+        if value is None:
+            raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+        return value
     from importlib.metadata import PackageNotFoundError, version
 
     try:

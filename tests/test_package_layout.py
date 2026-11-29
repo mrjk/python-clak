@@ -83,3 +83,29 @@ def test_core_does_not_import_views_or_comp_at_module_level():
                     path,
                     node.module,
                 )
+
+
+def test_optional_components_are_imported_lazily():
+    """``import clak`` must not pull the heavy optional components."""
+    import subprocess
+    import sys
+
+    code = (
+        "import sys, clak\n"
+        "heavy = [m for m in ('clak.comp.api', 'clak.comp.logging', 'logging.config')"
+        " if m in sys.modules]\n"
+        "assert not heavy, heavy\n"
+        "assert clak.LoggingOptMixin.__module__ == 'clak.comp.logging'\n"
+        "assert 'clak.comp.logging' in sys.modules\n"
+    )
+    subprocess.run([sys.executable, "-c", code], check=True)
+
+
+def test_lazy_exports_resolve_and_unknown_names_raise():
+    import clak.comp
+
+    for name in clak.__all__:
+        assert getattr(clak, name) is not None
+    assert clak.comp.ui_session is not None
+    assert not hasattr(clak, "NoSuchThing")
+    assert not hasattr(clak.comp, "NoSuchThing")
