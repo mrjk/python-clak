@@ -35,6 +35,7 @@ from clak.core.help_render import (
     HelpArg,
     HelpLayout,
     HelpRenderer,
+    HelpStrings,
     RichRecursiveHelpFormatter,
     help_document_colorizer,
     topic_flag,
@@ -43,6 +44,8 @@ from clak.core.nodes import NOT_SET, Node
 from clak.runtime.settings import apply_debug_logging
 
 logger = logging.getLogger(__name__)
+
+_STRINGS = HelpStrings()
 
 # Public name for subcommand descriptors (SubParser is the class).
 Command = SubParser
@@ -361,13 +364,13 @@ class ParserNode(Node):
                     args=("-h",),
                     action="help",
                     dest="help",
-                    help="show the short help and exit",
+                    help=_STRINGS.help_split_short_flag,
                 ),
                 dict(
                     args=("--help",),
                     action=HelpAllAction,
                     dest="help_all",
-                    help="show the full help, including all options, and exit",
+                    help=_STRINGS.help_split_full_flag,
                 ),
             ]
         else:
@@ -375,7 +378,7 @@ class ParserNode(Node):
                 dict(
                     args=("-h", "--help"),
                     action="help",
-                    help="show this help message and exit",
+                    help=_STRINGS.help_short_flag,
                 )
             ]
         for spec in specs:

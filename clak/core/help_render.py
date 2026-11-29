@@ -38,6 +38,22 @@ def strip_rst_literals(text: str | None) -> str:
     return text.replace("``", "")
 
 
+@dataclass(frozen=True)
+class HelpStrings:
+    """Every fixed English string of a --help page (defaults = current text)."""
+
+    usage: str = "usage:"
+    positional: str = "positional arguments:"
+    options: str = "options:"
+    subcommands: str = "subcommands:"
+    more_help: str = "more help:"
+    help_short_flag: str = "show this help message and exit"
+    help_split_short_flag: str = "show the short help and exit"
+    help_split_full_flag: str = "show the full help, including all options, and exit"
+    help_all_flag: str = "show all options, including output and parent options"
+    help_all_row: str = "Show every option, all sections"
+
+
 @dataclass
 class HelpLayout:
     """Listing policy for subcommands on one ParserNode."""
@@ -48,6 +64,7 @@ class HelpLayout:
     collapsed_groups: tuple = ()  # option groups summarized in short --help
     help_all_flag: str | None = None  # flag printing the full help
     help_split: bool = False  # -h short, --help full; no topic flags
+    strings: HelpStrings = field(default_factory=HelpStrings)
 
     def __post_init__(self):
         if self.subcommands not in HELP_SUBCOMMANDS_CHOICES:
@@ -184,6 +201,7 @@ class HelpRenderer:
         node = self.node
         parser = node.parser
         layout = node.help_layout
+        strings = layout.strings
 
         args = list(getattr(node, "help_args", None) or [])
         collapsed_titles = set(layout.collapsed_groups)
@@ -201,7 +219,7 @@ class HelpRenderer:
             hidden_items = []
             args = [item for item in args if item.group == topic]
         elif flag and full and _has_collapsible(args, layout):
-            args.insert(n_flags, _help_all_arg(flag))
+            args.insert(n_flags, _help_all_arg(flag, layout.strings))
         visible = [
             item
             for item in args
@@ -224,9 +242,9 @@ class HelpRenderer:
         if topic is not None:
             command_sections = []
         sections = [
-            ("positional arguments:", arg_rows(positionals), "cmds"),
+            (strings.positional, arg_rows(positionals), "cmds"),
             *((title, rows, "cmds") for title, rows in command_sections),
-            ("options:", arg_rows(options), "args"),
+            (strings.options, arg_rows(options), "args"),
             *(
                 (f"{title}:", arg_rows(items), "args")
                 for title, items in groups.items()
@@ -241,8 +259,8 @@ class HelpRenderer:
         doc = HelpDocument()
         usage = usage_text(node, visible, hidden_items)
         for raw in usage.rstrip("\n").splitlines() or [""]:
-            if raw.startswith("usage:"):
-                doc.add(("group", "usage:"), ("plain", raw[len("usage:") :]))
+            if raw.startswith(strings.usage):
+                doc.add(("group", strings.usage), ("plain", raw[len(strings.usage) :]))
             else:
                 doc.add(("plain", raw))
         description = strip_rst_literals(parser.description).rstrip("\n")
@@ -263,12 +281,13 @@ class HelpRenderer:
             doc.add()
 
         if hidden_items:
-            doc.add(("group", "more help:"))
+            doc.add(("group", strings.more_help))
             split = layout.help_split
             rows = _more_help_rows(
                 hidden_items,
                 set() if split else collapsed_titles,
                 None if split else flag,
+                strings,
             )
             more_widths = _help_widths(max(len(label) for label, _ in rows))
             for label, help_msg in rows:
@@ -319,11 +338,11 @@ def _has_collapsible(args, layout: HelpLayout) -> bool:
     )
 
 
-def _help_all_arg(flag: str) -> HelpArg:
+def _help_all_arg(flag: str, strings: HelpStrings) -> HelpArg:
     return HelpArg(
         dest="help_all",
         option_strings=(flag,),
-        help="show all options, including output and parent options",
+        help=strings.help_all_flag,
         default=SUPPRESS,
         nargs=0,
     )
@@ -332,7 +351,7 @@ def _help_all_arg(flag: str) -> HelpArg:
 SUMMARY_NAMES = 4
 
 
-def _more_help_rows(hidden_items, collapsed_titles, all_flag) -> list:
+def _more_help_rows(hidden_items, collapsed_titles, all_flag, strings) -> list:
     """``(flag, text)`` rows: one per collapsed group, then ``--help-all``."""
     groups: dict[str, list] = {}
     for item in hidden_items:
@@ -353,7 +372,7 @@ def _more_help_rows(hidden_items, collapsed_titles, all_flag) -> list:
         ("", text) for flag, text in rows if not flag
     ]
     if all_flag:
-        rows.append((all_flag, "Show every option, all sections"))
+        rows.append((all_flag, strings.help_all_row))
     return rows
 
 
@@ -479,8 +498,9 @@ def usage_text(node, visible=None, hidden_items=()) -> str:
     adds one ``[GROUP]`` placeholder per collapsed group (short --help).
     """
     parser = node.parser
+    head = node.help_layout.strings.usage
     if parser.usage is not None:
-        return f"usage: {parser.usage % {'prog': parser.prog}}\n"
+        return f"{head} {parser.usage % {'prog': parser.prog}}\n"
     if visible is None:
         visible = [i for i in node.help_args if not i.is_hidden()]
     flags = [i for i in visible if i.option_strings]
@@ -493,7 +513,7 @@ def usage_text(node, visible=None, hidden_items=()) -> str:
     pos_parts = _usage_parts(positionals)
     if node.children:
         pos_parts.append("{" + ",".join(node.children) + "} ...")
-    return "usage: " + _wrap_usage(parser.prog, opt_parts, pos_parts) + "\n"
+    return f"{head} " + _wrap_usage(parser.prog, opt_parts, pos_parts) + "\n"
 
 
 def _format_args(item: HelpArg) -> str:
@@ -612,7 +632,7 @@ def _grouped_subcommand_sections(node, layout: HelpLayout):
 
     leftover = by_group.get(None)
     if leftover:
-        yield "subcommands:", leftover
+        yield layout.strings.subcommands, leftover
 
 
 def _command_sections(node, layout: HelpLayout):
@@ -620,7 +640,7 @@ def _command_sections(node, layout: HelpLayout):
     if not node.children:
         return []
     if not any(getattr(c, "command_group", None) for c in node.children.values()):
-        return [("subcommands:", list(node.children.items()))]
+        return [(layout.strings.subcommands, list(node.children.items()))]
     return list(_grouped_subcommand_sections(node, layout))
 
 
