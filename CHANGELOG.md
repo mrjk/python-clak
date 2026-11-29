@@ -30,6 +30,14 @@
 - View mixins: a concrete mixin names its view (`view = ListView`) and gets
   its CLI options and `Meta.cli_view` from `view.settings_class`; do the same
   with your own `ClakView` subclass.
+- Views: the table `--format` choices follow the formatter registry, so a
+  formatter added with `register_formatter()` is accepted on the CLI too (even
+  when registered after the parser class is defined).
+- Views: `strict_settings = True` on a view rejects unknown settings keys
+  (`ViewSettingsError`); `settings_extra_keys` lists custom ones. Off by default.
+- Views: rendering a non-tabular payload through the lenient legacy fallback
+  (e.g. a list of scalars as json) emits a `DeprecationWarning`; return rows,
+  a `Dataset` or `(columns, rows)` instead.
 - Views: typed settings (`clak.views.settings`, one dataclass per view family)
   validate and normalize settings in `render()`; `settings_default` is derived
   from `ClakView.settings_class` (a hand-written `settings_default` still

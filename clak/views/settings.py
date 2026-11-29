@@ -16,8 +16,9 @@ from __future__ import annotations
 
 import argparse
 from dataclasses import dataclass, field, fields
-from typing import Any
+from typing import Any, ClassVar
 
+from clak.exception import ClakAppError
 from clak.views.base import (
     DATA_FORMATS,
     DEFAULT_LINE_LENGTH,
@@ -38,6 +39,7 @@ from clak.views.columns import (
     parse_sort_columns,
     parse_wrap,
 )
+from clak.views.formatters import FormatChoices
 
 BOOL_FLAG = {"action": argparse.BooleanOptionalAction}
 _COLUMN_SPEC = "(string, int index, or sequence; same syntax as --{flag})"
@@ -71,9 +73,20 @@ def opt(
     )
 
 
+class ViewSettingsError(ClakAppError, ValueError):
+    """Unknown or invalid view setting (developer error)."""
+
+
+# Set by the CLI / runtime for any view, never declared by a family.
+RUNTIME_KEYS = frozenset({"term_width", "stdout_tty", "clak_colors"})
+
+
 @dataclass(frozen=True)
 class ViewSettings:
     """Base of the typed settings; see module docstring."""
+
+    # Extra keys a family accepts without declaring them as fields.
+    extra_keys: ClassVar[frozenset] = frozenset()
 
     extras: dict = field(default_factory=dict, repr=False, compare=False)
 
@@ -90,8 +103,12 @@ class ViewSettings:
         return out
 
     @classmethod
-    def from_mapping(cls, mapping=None) -> ViewSettings:
-        """Build validated settings; ``None`` values mean *unset*."""
+    def from_mapping(cls, mapping=None, *, strict=False, allow=()) -> ViewSettings:
+        """Build validated settings; ``None`` values mean *unset*.
+
+        With *strict*, keys that are not declared fields, runtime keys,
+        ``extra_keys`` or in *allow* raise :class:`ViewSettingsError`.
+        """
         mapping = dict(mapping or {})
         declared = cls.declared()
         values = {}
@@ -103,6 +120,13 @@ class ViewSettings:
             values[name] = (
                 normalize(value) if normalize and value is not None else value
             )
+        if strict:
+            unknown = set(mapping) - RUNTIME_KEYS - cls.extra_keys - set(allow)
+            if unknown:
+                raise ViewSettingsError(
+                    f"Unknown {cls.__name__} setting(s) {sorted(unknown)}, "
+                    f"available: {sorted(declared)}"
+                )
         return cls(**values, extras=mapping)
 
     def as_dict(self) -> dict:
@@ -148,7 +172,7 @@ class TableSettings(ViewSettings):
         "view",
         help="Output format (default: view table)",
         meta_help="Default output format: view, yaml, json, or csv",
-        flag={"choices": ["view", "yaml", "json", "csv"]},
+        flag={"choices": FormatChoices()},
     )
     sort_columns: Any = opt(
         None,
@@ -296,6 +320,9 @@ class DataSettings(ViewSettings):
 @dataclass(frozen=True)
 class CompositeSettings(ListSettings):
     """CompositeView: table options for the primary section, plus scope."""
+
+    # CompositeView forwards ``--line-length`` to its text sections.
+    extra_keys: ClassVar[frozenset] = frozenset({"line_length"})
 
     format_scope: str = opt(
         "first",

@@ -13,6 +13,7 @@ its legacy behavior in :meth:`Formatter.emit_raw` (deprecated leniency).
 
 from __future__ import annotations
 
+import warnings
 from abc import ABC, abstractmethod
 from collections.abc import Mapping
 
@@ -49,6 +50,41 @@ class Formatter(ABC):
         raise error
 
 
+# Built-in order, kept for ``--help`` stability; custom formatters follow.
+_BUILTIN_ORDER = ("view", "yaml", "json", "csv")
+
+
+class FormatChoices:
+    """Live ``choices`` for a ``--format`` flag: the registered formatters.
+
+    A formatter registered after a mixin class is defined is still accepted
+    (argparse reads the container when parsing).
+    """
+
+    def names(self) -> list[str]:
+        known = [name for name in _BUILTIN_ORDER if name in FORMATTERS]
+        return known + [name for name in FORMATTERS if name not in known]
+
+    def __iter__(self):
+        return iter(self.names())
+
+    def __len__(self):
+        return len(self.names())
+
+    def __contains__(self, name):
+        return _ALIASES.get(name, name) in FORMATTERS
+
+    def __eq__(self, other):
+        return (
+            list(self) == list(other) if hasattr(other, "__iter__") else NotImplemented
+        )
+
+    __hash__ = None
+
+    def __repr__(self):
+        return repr(self.names())
+
+
 def register_formatter(formatter: Formatter) -> Formatter:
     """Add (or replace) a formatter under its name and aliases."""
     if not formatter.name:
@@ -82,7 +118,15 @@ def render_payload(
     try:
         dataset = Dataset.from_payload(payload, kind, column_scan)
     except ViewDataError as err:
-        return formatter.emit_raw(payload, kind, settings, err)
+        rendered = formatter.emit_raw(payload, kind, settings, err)  # may raise
+        warnings.warn(
+            f"{type(payload).__name__} payload is not tabular ({err}); the lenient "
+            "legacy rendering is deprecated, return a list/dict of rows, "
+            "a Dataset or (columns, rows)",
+            DeprecationWarning,
+            stacklevel=3,
+        )
+        return rendered
     return formatter.emit(dataset, settings)
 
 

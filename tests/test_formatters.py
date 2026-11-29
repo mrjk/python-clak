@@ -80,9 +80,49 @@ def test_expand_keys_false_keeps_items_untouched():
     assert "-" not in out.replace("---", "").replace("+-", "").replace("-+", "")
 
 
-def test_lenient_legacy_payloads():
-    assert "1" in ListView([1, 2]).render(format="json", stdout=False)
+def test_lenient_legacy_payloads_warn_when_accepted():
+    with pytest.warns(DeprecationWarning, match="not tabular"):
+        assert "1" in ListView([1, 2]).render(format="json", stdout=False)
+
+
+def test_non_tabular_payloads_still_fail_without_warning(recwarn):
     with pytest.raises(ViewDataError):
         ShowView("scalar").render(format="json", stdout=False)
     with pytest.raises(ValueError, match="Data must be a list or dict"):
         render_payload("x", "list", "view", {})  # legacy table error kept
+    assert not [w for w in recwarn if w.category is DeprecationWarning]
+
+
+def test_format_choices_follow_the_registry(monkeypatch):
+    from clak.views.formatters import FormatChoices
+
+    choices = FormatChoices()
+    assert list(choices) == ["view", "yaml", "json", "csv"]
+    assert "table" in choices and "value" not in choices
+
+    class Value(Formatter):
+        name = "value"
+
+        def emit(self, data, settings):
+            return "v"
+
+    monkeypatch.setitem(FORMATTERS, "value", Value())
+    assert list(choices)[-1] == "value" and "value" in choices
+
+
+def test_cli_format_flag_accepts_custom_formatter(capsys, monkeypatch):
+    from clak import ListViewMixin, Parser
+
+    class Value(Formatter):
+        name = "value"
+
+        def emit(self, data, settings):
+            return " ".join(str(c) for row in data.rows for c in row)
+
+    class App(ListViewMixin, Parser):  # defined before the formatter exists
+        def cli_run(self, **_):
+            return [{"a": 1, "b": 2}]
+
+    monkeypatch.setitem(FORMATTERS, "value", Value())
+    App(parse=False, add_help=False).dispatch(["--format", "value"])
+    assert capsys.readouterr().out.strip() == "1 2"

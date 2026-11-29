@@ -57,6 +57,10 @@ class ClakView:
     settings_class = None
     settings_default = {}
     instance_settings = ()
+    # True: reject settings keys the settings class does not know about
+    # (``settings_extra_keys`` lists the custom ones a subclass accepts).
+    strict_settings = False
+    settings_extra_keys = frozenset()
 
     def __init_subclass__(cls, **kwargs):
         super().__init_subclass__(**kwargs)
@@ -77,7 +81,11 @@ class ClakView:
             if self.settings.get(key):
                 merged[key] = self.settings[key]
         if self.settings_class is not None:
-            merged = self.settings_class.from_mapping(merged).as_dict()
+            merged = self.settings_class.from_mapping(
+                merged,
+                strict=self.strict_settings,
+                allow=self.settings_extra_keys | self.settings_default.keys(),
+            ).as_dict()
         return merged
 
     def render(self, *args, stdout=True, **settings):

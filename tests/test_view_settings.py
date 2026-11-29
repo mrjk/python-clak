@@ -13,7 +13,12 @@ from clak.views import (
     RstView,
     ShowView,
 )
-from clak.views.settings import ListSettings, TableSettings, TextSettings
+from clak.views.settings import (
+    ListSettings,
+    TableSettings,
+    TextSettings,
+    ViewSettingsError,
+)
 
 pytestmark = pytest.mark.tags("unit-tests")
 
@@ -206,3 +211,43 @@ def test_effective_settings_layers():
     assert view.effective_settings()["line_length"] == 40
     assert view.effective_settings(line_length=10)["line_length"] == 10
     assert RawView("x").effective_settings()["line_length"] == 120
+
+
+# Strict mode
+# ==============================
+
+
+def test_unknown_keys_pass_by_default_and_fail_when_strict():
+    assert RawView("x").to_string(whatever=1) == "x"
+
+    class Strict(RawView):
+        strict_settings = True
+
+    with pytest.raises(ViewSettingsError, match="whatever"):
+        Strict("x").to_string(whatever=1)
+
+
+def test_strict_accepts_declared_runtime_and_custom_keys():
+    class Strict(RawView):
+        strict_settings = True
+        settings_extra_keys = frozenset({"my_key"})
+
+    out = Strict("x", my_key=1).to_string(
+        line_length=40, term_width=80, stdout_tty=False, clak_colors=False
+    )
+    assert out == "x"
+
+    class Declared(RawView):
+        strict_settings = True
+        settings_default = {"line_length": 120, "mine": 1}
+
+    assert Declared("x").to_string(mine=2) == "x"
+
+
+def test_strict_composite_accepts_forwarded_line_length():
+    from clak.views import CompositeView
+
+    class Strict(CompositeView):
+        strict_settings = True
+
+    assert Strict([RawView("x")]).to_string(line_length=40, format="view") == "x"
