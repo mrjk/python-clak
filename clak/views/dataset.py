@@ -125,14 +125,19 @@ class Dataset:
             for row in self.rows
         ]
 
-    def to_payload(self) -> Any:
+    def to_payload(self, fill: Any = MISSING) -> Any:
         """Back to the source shape: dict/list of rows, or one row for ``one``.
 
-        ``MISSING`` cells are dropped; *index* labels become dict keys.
+        ``MISSING`` cells are dropped, or replaced by *fill* when given (the
+        table path fills with ``"-"``). *index* labels become dict keys.
         """
         items = []
         for row in self.rows:
-            cells = [(c, v) for c, v in zip(self.columns, row) if v is not MISSING]
+            cells = [
+                (c, fill if v is MISSING else v)
+                for c, v in zip(self.columns, row)
+                if v is not MISSING or fill is not MISSING
+            ]
             if self.row_type == "mapping":
                 items.append(dict(cells))
             elif self.row_type == "sequence":

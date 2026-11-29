@@ -1,0 +1,195 @@
+"""Formatter registry: turn a :class:`~clak.views.dataset.Dataset` into text.
+
+Like cliff's formatter plugins: a view normalizes its payload to a
+``Dataset`` and hands it to the formatter picked by the ``format`` setting
+(``view``/``table``, ``json``, ``yaml``, ``csv``). Developers can add their
+own with :func:`register_formatter`; the CLI ``--format`` choices of the
+shipped mixins stay the four built-in ones.
+
+Payloads that cannot be normalized (a list of scalars, ...) are rejected with
+:class:`~clak.views.dataset.ViewDataError`, except where a formatter keeps
+its legacy behavior in :meth:`Formatter.emit_raw` (deprecated leniency).
+"""
+
+from __future__ import annotations
+
+from abc import ABC, abstractmethod
+from collections.abc import Mapping
+
+from clak.views.columns import default_sort_columns, sort_table_rows
+from clak.views.dataset import (
+    DEFAULT_COLUMN_SCAN,
+    Dataset,
+    Kind,
+    ViewDataError,
+)
+from clak.views.serialize import dump
+from clak.views.table_formatter import (
+    TableListFormatter,
+    TableShowFormatter,
+    format_structured,
+)
+
+FORMATTERS: dict[str, Formatter] = {}
+_ALIASES: dict[str, str] = {}
+
+
+class Formatter(ABC):
+    """One output format. Subclass, set ``name``, implement ``emit``."""
+
+    name: str = ""
+    aliases: tuple[str, ...] = ()
+
+    @abstractmethod
+    def emit(self, data: Dataset, settings: Mapping) -> str:
+        """Render *data* (``data.kind`` tells list from one)."""
+
+    def emit_raw(self, payload, kind: Kind, settings: Mapping, error) -> str:
+        """Legacy hook for a payload that is not a valid Dataset (raises)."""
+        raise error
+
+
+def register_formatter(formatter: Formatter) -> Formatter:
+    """Add (or replace) a formatter under its name and aliases."""
+    if not formatter.name:
+        raise ValueError(f"{type(formatter).__name__} has no name")
+    FORMATTERS[formatter.name] = formatter
+    for alias in formatter.aliases:
+        _ALIASES[alias] = formatter.name
+    return formatter
+
+
+def get_formatter(name: str) -> Formatter:
+    """Formatter registered as *name* (or an alias)."""
+    key = _ALIASES.get(name, name)
+    try:
+        return FORMATTERS[key]
+    except (KeyError, TypeError):
+        raise ValueError(
+            f"Unsupported format {name!r}, choose one of: {sorted(FORMATTERS)}"
+        ) from None
+
+
+def render_payload(
+    payload,
+    kind: Kind,
+    fmt: str,
+    settings: Mapping,
+    column_scan: str = DEFAULT_COLUMN_SCAN,
+) -> str:
+    """Normalize *payload* to a Dataset and emit it with formatter *fmt*."""
+    formatter = get_formatter(fmt)
+    try:
+        dataset = Dataset.from_payload(payload, kind, column_scan)
+    except ViewDataError as err:
+        return formatter.emit_raw(payload, kind, settings, err)
+    return formatter.emit(dataset, settings)
+
+
+# Built-in formatters
+# ==============================
+
+
+class TableFormatter(Formatter):
+    """Human table (PrettyTable). Registered as ``view``, alias ``table``."""
+
+    name = "view"
+    aliases = ("table",)
+    fmt = "view"
+
+    def table_payload(self, data: Dataset, settings: Mapping):
+        """Payload for the table engine.
+
+        Expanded lists get every union column, absent cells filled with
+        ``-``; otherwise rows stay as given.
+        """
+        if data.kind == "list" and settings.get("expand_keys", True):
+            return data.to_payload(fill="-")
+        return data.to_payload()
+
+    def emit(self, data, settings):
+        return self.emit_raw(
+            self.table_payload(data, settings), data.kind, settings, None
+        )
+
+    def emit_raw(self, payload, kind, settings, error):
+        settings = {k: v for k, v in settings.items() if k != "format"}
+        if kind == "one":
+            return TableShowFormatter().render(payload, **settings)
+        return TableListFormatter().render(payload, format=self.fmt, **settings)
+
+
+class CsvFormatter(TableFormatter):
+    """CSV with a header row, built from the table rows."""
+
+    name = "csv"
+    aliases = ()
+    fmt = "csv"
+
+    def emit(self, data, settings):
+        if data.kind == "list":
+            return super().emit(data, settings)
+        return self._show_csv(data.to_payload(), settings)
+
+    def emit_raw(self, payload, kind, settings, error):
+        if kind == "one":
+            return self._show_csv(payload, settings)
+        return super().emit_raw(payload, kind, settings, error)
+
+    @staticmethod
+    def _show_csv(payload, settings):
+        add_index = settings.get("add_index")
+        rows, headers = TableShowFormatter().process_table(
+            payload,
+            columns=settings.get("columns"),
+            add_index=add_index if isinstance(add_index, bool) else True,
+        )
+        sort_columns = settings.get("sort_columns")
+        if sort_columns is None and headers:
+            sort_columns = default_sort_columns(headers)
+        if sort_columns:
+            rows = sort_table_rows(
+                rows,
+                headers,
+                sort_columns,
+                sort_mode=settings.get("sort_mode") or "asc",
+            )
+        return format_structured(rows, headers, "csv")
+
+
+class _DumpFormatter(Formatter):
+    """json / yaml: original values, projected then sorted like the table."""
+
+    def emit(self, data, settings):
+        columns = settings.get("columns")
+        sort_columns = settings.get("sort_columns")
+        mode = settings.get("sort_mode") or "asc"
+        if data.kind == "one":
+            data = data.select(columns, strict_names=data.row_type == "sequence")
+            return dump(data.sort_fields(sort_columns, mode).to_payload(), self.name)
+        if data.row_type == "scalar":  # no columns to project or sort
+            return dump(data.to_payload(), self.name)
+        if data.rows:
+            data = data.select(columns, strict_names=data.row_type != "mapping")
+        return dump(data.sort(sort_columns, mode).to_payload(), self.name)
+
+    def emit_raw(self, payload, kind, settings, error):
+        if kind == "list":  # legacy: list of scalars is dumped as-is
+            return dump(payload, self.name)
+        raise error
+
+
+class JsonFormatter(_DumpFormatter):
+    """JSON (2-space indent)."""
+
+    name = "json"
+
+
+class YamlFormatter(_DumpFormatter):
+    """Block-style YAML."""
+
+    name = "yaml"
+
+
+for _formatter in (TableFormatter(), JsonFormatter(), YamlFormatter(), CsvFormatter()):
+    register_formatter(_formatter)

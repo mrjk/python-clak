@@ -9,6 +9,11 @@
   return a cliff-style `(columns, rows)` tuple. Payload errors raise
   `ViewDataError` (a `ValueError`). `ListView.column_scan` (`union` default,
   `first` = legacy first-row columns) is a developer knob.
+- Views: formatter registry (`clak.views.formatters`): `ShowView`/`ListView`
+  normalize their payload to a `Dataset` and emit it with the `format`
+  formatter (`view`/`table`, `json`, `yaml`, `csv`); add more with
+  `register_formatter()`. `ListView.column_scan` now applies to every format,
+  tables included: ragged rows show all columns (`-` for absent cells).
 - Views: typed settings (`clak.views.settings`, one dataclass per view family)
   validate and normalize settings in `render()`; `settings_default` is derived
   from `ClakView.settings_class` (a hand-written `settings_default` still
