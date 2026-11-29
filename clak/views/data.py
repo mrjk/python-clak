@@ -1,52 +1,21 @@
 """Data view: dump arbitrary payloads as JSON or YAML."""
 
-# pylint: disable=too-few-public-methods
-
 from __future__ import annotations
 
-import json
-import os
-
+from clak._optional import available, require
 from clak.common import resolve_bool_option
 from clak.exception import ClakUserError
 from clak.runtime.rich_style import make_rich_console, syntax_kwargs
-from clak.runtime.settings import ClakSettings, resolve_color_backend
-from clak.views.base import ClakView
-from clak.views.table_formatter import require_yaml
-
-DATA_FORMATS = frozenset({"json", "yaml"})
-
-_RICH_INSTALL_HINT = "pip install 'mrjk.clak[markdown]'"
-
-
-def _yaml_available() -> bool:
-    try:
-        import yaml  # noqa: F401  # pylint: disable=import-outside-toplevel,unused-import
-    except ImportError:
-        return False
-    return True
-
-
-def require_rich_for_data():
-    """Import rich syntax helpers or raise ClakUserError."""
-    try:
-        import rich.console  # noqa: F401  # pylint: disable=import-outside-toplevel,unused-import
-        import rich.syntax  # noqa: F401  # pylint: disable=import-outside-toplevel,unused-import
-    except ImportError as err:
-        raise ClakUserError(
-            "Colored data output requires the rich package",
-            advice=f"Install with: {_RICH_INSTALL_HINT}",
-        ) from err
-    import rich.console as rich_console  # pylint: disable=import-outside-toplevel
-    import rich.syntax as rich_syntax  # pylint: disable=import-outside-toplevel
-
-    return rich_console, rich_syntax
+from clak.runtime.settings import colors_enabled, resolve_color_backend
+from clak.views.base import DATA_FORMATS, ClakView
+from clak.views.serialize import dump_json, dump_yaml, require_yaml
+from clak.views.settings import DataSettings
 
 
 def resolve_data_format(fmt=None) -> str:
     """Resolve ``json`` / ``yaml``; ``None`` / ``view`` means auto (yaml if available)."""
     if fmt is None or (isinstance(fmt, str) and fmt.lower() == "view"):
-        return "yaml" if _yaml_available() else "json"
+        return "yaml" if available("yaml") else "json"
     if not isinstance(fmt, str):
         raise TypeError(f"format must be a string, got {type(fmt).__name__}")
     fmt = fmt.lower()
@@ -59,39 +28,12 @@ def resolve_data_format(fmt=None) -> str:
     return fmt
 
 
-def _yaml_dumper(yaml, *, anchors: bool):
-    """Return a SafeDumper, optionally disabling anchors/aliases."""
-    if anchors:
-        return yaml.SafeDumper
-
-    class _NoAliasDumper(yaml.SafeDumper):
-        def ignore_aliases(self, _data):  # pylint: disable=unused-argument
-            """Always expand aliases instead of emitting anchors."""
-            return True
-
-    return _NoAliasDumper
-
-
 def format_data_payload(payload, *, fmt=None, compact=False, anchors=True):
-    """Serialize *payload* as JSON or YAML text (no color)."""
+    """Serialize *payload* as JSON or YAML text (no color), newline-terminated."""
     resolved = resolve_data_format(fmt)
-
     if resolved == "json":
-        indent = None if compact else 2
-        text = json.dumps(payload, indent=indent, default=str)
-        if not text.endswith("\n"):
-            text += "\n"
-        return text, resolved
-
-    yaml = require_yaml()
-    dumper = _yaml_dumper(yaml, anchors=bool(anchors))
-    text = yaml.dump(
-        payload,
-        Dumper=dumper,
-        sort_keys=False,
-        default_flow_style=False,
-    )
-    return text, resolved
+        return dump_json(payload, compact=compact) + "\n", resolved
+    return dump_yaml(payload, anchors=bool(anchors)) + "\n", resolved
 
 
 def colorize_data_text(
@@ -116,27 +58,22 @@ def colorize_data_text(
     if resolve_color_backend() == "none":
         return text
 
-    colors_enabled = (
-        ClakSettings.current().colors
-        if kwargs.get("clak_colors") is None
-        else bool(kwargs["clak_colors"])
-    )
     want_color = resolve_bool_option(
         color,
-        auto=lambda: bool(colors_enabled)
-        and bool(stdout_tty)
-        and not os.environ.get("NO_COLOR"),
+        auto=lambda: (
+            colors_enabled(clak_colors=kwargs.get("clak_colors")) and bool(stdout_tty)
+        ),
     )
     if not want_color:
         return text
 
-    if color is True:
-        rich_console, rich_syntax = require_rich_for_data()
-    else:
-        try:
-            rich_console, rich_syntax = require_rich_for_data()
-        except ClakUserError:
-            return text
+    try:
+        rich_console = require("rich.console", "Colored data output")
+        rich_syntax = require("rich.syntax", "Colored data output")
+    except ClakUserError:
+        if color is True:
+            raise
+        return text
 
     console = make_rich_console(rich_console)
     with console.capture() as capture:
@@ -154,41 +91,24 @@ def colorize_data_text(
 class DataView(ClakView):
     """Render any payload as structured JSON or YAML."""
 
-    settings_default = {
-        "format": None,
-        "compact": False,
-        "color": None,
-        "anchors": True,
-        "theme": None,
-    }
+    settings_class = DataSettings
+    section_kind = "data"
+    instance_settings = ("theme",)
 
-    def render(self, *args, stdout=True, **kwargs):
-        "Render data"
-
-        payload, settings = self._render(*args, **kwargs)
-        compact = bool(settings.pop("compact", False))
-        anchors = settings.pop("anchors", True)
-        if anchors is None:
-            anchors = True
-        else:
-            anchors = bool(anchors)
-        fmt_setting = settings.pop("format", None)
-        color = settings.pop("color", None)
-        stdout_tty = settings.get("stdout_tty")
-        theme = self.settings.get("theme") or settings.pop("theme", None)
-
+    def to_text(self, payload, settings):
+        anchors = settings.get("anchors")
         text, fmt = format_data_payload(
             payload,
-            fmt=fmt_setting,
-            compact=compact,
-            anchors=anchors,
+            fmt=settings.get("format"),
+            compact=bool(settings.get("compact")),
+            anchors=True if anchors is None else bool(anchors),
         )
-        rendered = colorize_data_text(
-            text,
+        # No leading/trailing blank lines: the output adds its own final newline
+        return colorize_data_text(
+            text.strip("\n"),
             fmt,
-            color=color,
-            stdout_tty=stdout_tty,
-            theme=theme,
-            clak_colors=settings.pop("clak_colors", None),
+            color=settings.get("color"),
+            stdout_tty=settings.get("stdout_tty"),
+            theme=settings.get("theme"),
+            clak_colors=settings.get("clak_colors"),
         )
-        return self._output(rendered, stdout=stdout)

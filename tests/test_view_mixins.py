@@ -215,7 +215,7 @@ def test_list_view_mixin_help_lists_view_flags():
         def cli_run(self, **_):
             return USERS
 
-    help_text = App(parse=False, add_help=True).parser.format_help()
+    help_text = App(parse=False, add_help=True).help_renderer.format_help(full=True)
 
     assert "--columns" in help_text
     assert "--add-index" in help_text
@@ -232,12 +232,12 @@ def test_list_view_mixin_output_options_group_in_help():
         def cli_run(self, **_):
             return USERS
 
-    help_text = App(parse=False, add_help=True).parser.format_help()
+    help_text = App(parse=False, add_help=True).help_renderer.format_help(full=True)
 
-    assert "Output options:" in help_text
+    assert "output options:" in help_text
     assert "--catalog" in help_text
-    # View flags sit under the Output options section
-    output_idx = help_text.index("Output options:")
+    # View flags sit under the output options section
+    output_idx = help_text.index("output options:")
     assert help_text.index("--columns", output_idx) > output_idx
     assert help_text.index("--sort-columns", output_idx) > output_idx
 
@@ -250,7 +250,7 @@ def test_list_view_mixin_view_column_names_in_help():
         def cli_run(self, **_):
             return USERS
 
-    help_text = App(parse=False, add_help=True).parser.format_help()
+    help_text = App(parse=False, add_help=True).help_renderer.format_help(full=True)
 
     assert "Available: Var, Value, Order" in help_text
     # --columns, --sort-columns, and --wrap get the Available: suffix
@@ -728,10 +728,10 @@ def test_view_cli_options_invalid_type_raises():
 
 def test_view_logging_xdg_mixin_composition():
     """View mixin leftmost still runs logging and XDG add_arguments."""
-    from clak.comp.config import XDGConfigMixin
+    from clak.comp.config import XDGConfFileMixin
     from clak.comp.logging import LoggingOptMixin
 
-    class App(ListViewMixin, LoggingOptMixin, XDGConfigMixin, Parser):
+    class App(ListViewMixin, LoggingOptMixin, XDGConfFileMixin, Parser):
         class Meta:
             app_name = "demo-app"
             log_colors_env = "DEMO_LOG_COLORS"
@@ -746,5 +746,99 @@ def test_view_logging_xdg_mixin_composition():
     assert "--conf-file" in flags
     help_text = app.parser.format_help()
     assert "DEMO_LOG_COLORS" in help_text
-    conf = next(a.default for a in app.parser._actions if a.dest == "xdg_config")
+    conf = next(a.default for a in app.parser._actions if a.dest == "conf_file")
     assert "demo-app" in str(conf)
+
+
+def test_subcommand_meta_overrides_root_view_mixin_defaults():
+    """A plain subcommand's Meta.view_* wins over the root mixin host."""
+    seen = {}
+
+    class Child(Parser):
+        class Meta:
+            view_columns = ("name",)
+
+        def cli_run(self, ctx, **_):
+            seen["columns"] = ctx.view_settings.get("columns")
+
+    class App(ListViewMixin, Parser):
+        class Meta:
+            view_columns = ("name", "role")
+
+        child = Command(Child)
+
+    App(parse=False).dispatch(["child"])
+    assert seen["columns"] == ["name"]
+
+
+def test_root_meta_view_defaults_reach_child_with_same_mixin():
+    """Without per-class None defaults, an ancestor Meta.view_* is inherited."""
+    seen = {}
+
+    class Child(ListViewMixin, Parser):
+        def cli_run(self, ctx, **_):
+            seen["columns"] = ctx.view_settings.get("columns")
+            return [{"name": "a"}]
+
+    class App(ListViewMixin, Parser):
+        class Meta:
+            view_columns = ("name",)
+
+        child = Command(Child)
+
+    App(parse=False).dispatch(["child"])
+    assert seen["columns"] == ["name"]
+
+
+@pytest.mark.parametrize(
+    "mixin, expected",
+    [
+        (
+            ShowViewMixin,
+            {"width", "columns", "add_index", "format", "sort_columns"}
+            | {"sort_mode", "wrap", "yaml_cells"},
+        ),
+        (
+            ListViewMixin,
+            {"width", "columns", "add_index", "format", "sort_columns"}
+            | {"sort_mode", "wrap", "expand_keys", "yaml_cells"},
+        ),
+        (PprintViewMixin, {"line_length"}),
+    ],
+)
+def test_view_option_registry_per_mixin(mixin, expected):
+    """Each mixin exposes exactly its registry options, with Meta declarations."""
+    assert set(mixin._view_option_map()) == expected
+    for name in expected:
+        assert isinstance(getattr(mixin, name), Argument)
+        assert getattr(mixin, f"meta__config__view_{name}") is not None
+
+
+NESTED_USERS = [{"name": "ada", "tags": ["x", "y"]}]
+
+
+def test_list_view_mixin_yaml_cells_default_and_cli_opt_out(capsys):
+    class App(ListViewMixin, Parser):
+        def cli_run(self, **_):
+            return NESTED_USERS
+
+    App(parse=False, add_help=False).dispatch([])
+    assert "- x" in capsys.readouterr().out
+
+    App(parse=False, add_help=False).dispatch(["--no-yaml-cells"])
+    assert "['x', 'y']" in capsys.readouterr().out
+
+
+def test_list_view_mixin_meta_yaml_cells_off_and_cli_override(capsys):
+    class App(ListViewMixin, Parser):
+        class Meta:
+            view_yaml_cells = False
+
+        def cli_run(self, **_):
+            return NESTED_USERS
+
+    App(parse=False, add_help=False).dispatch([])
+    assert "['x', 'y']" in capsys.readouterr().out
+
+    App(parse=False, add_help=False).dispatch(["--yaml-cells"])
+    assert "- x" in capsys.readouterr().out

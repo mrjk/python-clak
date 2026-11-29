@@ -1,21 +1,21 @@
 """CLI descriptors: Argument, SubParser, MetaSetting, docstring helpers.
 
-Extracted from parser.py to keep the build/execute core smaller.
-Public imports remain available from ``clak``, ``clak.parser``, and
-``clak.core.descriptors``.
+Descriptors are class attributes of a Parser; ParserNode attaches them to
+argparse at build time. Public names are re-exported from ``clak``.
 """
 
+import argparse
+import copy
 import inspect
 import logging
-from typing import Any, Dict, Optional, Tuple
+from argparse import SUPPRESS
+from typing import TYPE_CHECKING, Any
 
 from clak.common import CleandocProxy, deindent_docstring
-from clak.core.argparse_ import (
-    SUPPRESS,
-    argparse,
-)
 from clak.core.help_render import HelpArg
-from clak.core.nodes import Fn
+
+if TYPE_CHECKING:
+    from clak.core.parser import ParserNode
 
 logger = logging.getLogger(__name__)
 
@@ -66,7 +66,7 @@ def _parser_add_target(parser, help_group_title, exclusive_key):
         groups = getattr(parser, "_clak_argument_groups", None)
         if groups is None:
             groups = {}
-            setattr(parser, "_clak_argument_groups", groups)
+            parser._clak_argument_groups = groups
         if help_group_title not in groups:
             groups[help_group_title] = parser.add_argument_group(help_group_title)
         target = groups[help_group_title]
@@ -74,7 +74,7 @@ def _parser_add_target(parser, help_group_title, exclusive_key):
         exclusive_groups = getattr(parser, "_clak_exclusive_groups", None)
         if exclusive_groups is None:
             exclusive_groups = {}
-            setattr(parser, "_clak_exclusive_groups", exclusive_groups)
+            parser._clak_exclusive_groups = exclusive_groups
         # Nest under the help section when present; key by (parent id, name)
         # so the same exclusive name can exist under different help titles.
         exclusive_cache_key = (id(target), exclusive_key)
@@ -86,7 +86,15 @@ def _parser_add_target(parser, help_group_title, exclusive_key):
     return target
 
 
-class ArgParseItem(Fn):
+class _Fn:
+    """Keep the ``*args`` / ``**kwargs`` a descriptor was declared with."""
+
+    def __init__(self, *args, **kwargs):
+        self.args = args
+        self.kwargs = kwargs
+
+
+class ArgParseItem(_Fn):
     """Base class for argument parser items.
 
     This class represents a generic argument parser item that can be added to an argument parser.
@@ -96,10 +104,10 @@ class ArgParseItem(Fn):
         _destination (str): The destination name for the argument value
     """
 
-    _destination: str = None
+    _destination: str | None = None
 
     @property
-    def destination(self) -> Optional[str]:
+    def destination(self) -> str | None:
         """Get the destination name for this argument.
 
         Returns:
@@ -112,7 +120,7 @@ class ArgParseItem(Fn):
     def destination(self, value):
         self._destination = value
 
-    def _get_best_dest(self) -> str:
+    def _get_best_dest(self) -> str | None:
         "Get the best destination name for this argument"
         if self._destination is not None:
             return self._destination
@@ -138,7 +146,7 @@ class ArgParseItem(Fn):
 
         return key
 
-    def build_params(self, dest: str) -> Tuple[tuple, dict]:
+    def build_params(self, dest: str) -> tuple[tuple, dict]:
         """Build parameter dictionary for argument parser.
 
         Args:
@@ -150,10 +158,9 @@ class ArgParseItem(Fn):
         Raises:
             ValueError: If no arguments are found
         """
-        # Create parser arguments
-        kwargs = self.kwargs
+        # Copy: descriptors are shared class attributes, never mutate them.
+        kwargs = dict(self.kwargs)
 
-        # kind = "option"
         if len(self.args) > 0:
             if len(self.args) > 2:
                 raise ValueError(
@@ -168,7 +175,6 @@ class ArgParseItem(Fn):
                 # ValueError: dest supplied twice for positional argument
                 kwargs["metavar"] = args[0]
                 args = ()
-                # kind = "argument"
 
         elif dest:
             if len(dest) <= 2:
@@ -183,18 +189,6 @@ class ArgParseItem(Fn):
         # Update dest if forced
         if dest:
             kwargs["dest"] = dest
-
-        # if kind == "argument":
-        #     if "dest" in kwargs:
-        #         if len(args) == 1:
-        #             # Remove first position arg to avoid argparse error:
-        #             # ValueError: dest supplied twice for positional argument
-        #             kwargs["metavar"] = args[0]
-        #             args = ()
-        #         else:
-        #             raise ValueError(
-        #                 f"Too many arguments found for {self.__class__.__name__}: {self.__dict__}"
-        #             )
 
         return args, kwargs
 
@@ -220,9 +214,20 @@ class Argument(ArgParseItem):
       (``add_mutually_exclusive_group``). Same key reuses one XOR set
       (``required=False``). May nest under a help section when a help-group
       kwarg is also set.
+    - ``help_level``: ``"main"`` (default) or ``"advanced"``. Advanced flags are
+      summarized in short ``--help`` and listed by ``--help-all``.
     - ``propagate``: Copy this flag onto descendant parsers (default True).
       Set False to keep it on this parser only.
     """
+
+    def with_kwargs(self, **overrides) -> "Argument":
+        """Return a shallow copy with ``overrides`` merged into ``kwargs``.
+
+        Keeps ``args`` and the destination; the original is left untouched.
+        """
+        clone = copy.copy(self)
+        clone.kwargs = {**self.kwargs, **overrides}
+        return clone
 
     def propagates(self) -> bool:
         """True when this flag should be copied onto descendant parsers."""
@@ -242,7 +247,7 @@ class Argument(ArgParseItem):
             return (f"-{dest}",)
         return (f"--{dest}",)
 
-    def suppress_attach_overrides(self, extra: Optional[dict] = None) -> dict:
+    def suppress_attach_overrides(self, extra: dict | None = None) -> dict:
         """Attach-time overrides so a copy does not overwrite an outer dest.
 
         Do not set required unless the source flag is required: some argparse
@@ -259,7 +264,7 @@ class Argument(ArgParseItem):
         self,
         key: str,
         config: "ParserNode",
-        attach_overrides: Optional[dict] = None,
+        attach_overrides: dict | None = None,
     ) -> argparse.Action:
         """Create and add an argument to the parser.
 
@@ -285,6 +290,7 @@ class Argument(ArgParseItem):
         help_group_title = _help_group_title_from_kwargs(key, kwargs)
         exclusive_key = kwargs.pop("exclusive_group", None)
         kwargs.pop("propagate", None)
+        advanced = kwargs.pop("help_level", "main") == "advanced"
 
         # Create argument
         logger.debug(
@@ -298,7 +304,18 @@ class Argument(ArgParseItem):
         action = target.add_argument(*args, **_kwargs_for_add_argument(kwargs, parser))
         help_args = getattr(config, "help_args", None)
         if help_args is not None:
-            help_args.append(HelpArg.from_action(action, group=help_group_title))
+            help_args.append(
+                HelpArg.from_action(
+                    action,
+                    group=help_group_title,
+                    advanced=advanced,
+                    exclusive=(
+                        None
+                        if exclusive_key is None
+                        else (help_group_title, exclusive_key)
+                    ),
+                )
+            )
         return action
 
 
@@ -310,17 +327,6 @@ def _check_arg_opt_names(args, expect_option: bool, cls_name: str) -> None:
             "Use Opt() or Argument() for dest-derived flags."
         )
     for arg in args:
-        is_flag = str(arg).startswith("-")
-        if expect_option and not is_flag:
-            raise ValueError(
-                f"{cls_name}() is for option flags, got positional {arg!r}. "
-                "Use Arg() or Argument() for positionals."
-            )
-        if not expect_option and is_flag:
-            raise ValueError(
-                f"{cls_name}() is for positional arguments, got option flag "
-                f"{arg!r}. Use Opt() or Argument() for flags."
-            )
         is_flag = str(arg).startswith("-")
         if expect_option and not is_flag:
             raise ValueError(
@@ -376,20 +382,7 @@ class SubParser(ArgParseItem):
       ``Meta.command_groups`` on the parent Parser. Formatter metadata only;
       not a second ``add_subparsers``. Commands with no key stay under
       leftover ``subcommands:``.
-
-    Attributes:
-        meta__help_flags (bool): Whether to enable -h and --help support
-        meta__usage (str): Custom usage message
-        meta__description (str): Custom description message
-        meta__epilog (str): Custom epilog message
     """
-
-    # If true, enable -h and --help support
-    meta__help_flags = True
-
-    meta__usage = None
-    meta__description = None
-    meta__epilog = None
 
     def __init__(self, cls, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -435,15 +428,14 @@ class SubParser(ArgParseItem):
             self.cls.query_cfg_inst(self.cls, "help_flags", default=True),
         )
 
-        ctx_vars = {"key": key, "self": config}
-
         # Create a new subparser for this command (flat structure)
-        parser_help = prepare_docstring(first_doc_line(parser_help), variables=ctx_vars)
+        parser_help = prepare_docstring(
+            first_doc_line(parser_help), variables={"key": key, "self": config}
+        )
         parser_kwargs = dict(self.kwargs)
         parser_kwargs.update(
             {
-                "formatter_class": config.get_help_formatter_class(),
-                "add_help": parser_help_enabled,  # Add support for --help
+                "add_help": False,  # help flags are installed by the child ParserNode
                 "exit_on_error": False,
                 "help": parser_help,
             }
@@ -457,32 +449,24 @@ class SubParser(ArgParseItem):
         )
 
         # Create an instance of the command class with the subparser
-        child = self.cls(parent=config, parser=subparser, key=key)
+        child = self.cls(
+            parent=config, parser=subparser, key=key, add_help=parser_help_enabled
+        )
         child.command_group = command_group
         child.command_help = parser_help
-        ctx_vars["self"] = child
-
-        child_usage = child.query_cfg_inst("help_usage", default=None)
-        child_desc = first_doc_line(
-            child.query_cfg_inst("help_description", default=child.__doc__)
-        )
-        child_epilog = child.query_cfg_inst("help_epilog", default=None)
 
         # Reconfigure subparser
-        child_usage = prepare_docstring(child_usage, variables=ctx_vars)
-        child_desc = prepare_docstring(child_desc, variables=ctx_vars)
-        child_epilog = prepare_docstring(child_epilog, variables=ctx_vars)
-
-        subparser.add_help = False
+        child_usage, child_desc, child_epilog = child.help_texts(
+            {"key": key, "self": child}, first_line=True
+        )
         subparser.usage = child_usage
         subparser.description = child_desc
         subparser.epilog = child_epilog
-        subparser.formatter_class = child.get_help_formatter_class()
 
         return child
 
 
-def first_doc_line(text: Optional[str]) -> str:
+def first_doc_line(text: str | None) -> str:
     """Get the first non-empty line from a text string.
 
     Args:
@@ -508,13 +492,14 @@ def first_doc_line(text: Optional[str]) -> str:
 
 
 def prepare_docstring(
-    text: Optional[str], variables: Optional[Dict[str, Any]] = None, reindent: str = ""
-) -> Optional[str]:
+    text: str | None, variables: dict[str, Any] | None = None, reindent: str = ""
+) -> str | None:
     """Prepare a docstring by deindenting and formatting with variables.
 
     Args:
         text (str): The docstring text to prepare
-        variables (dict, optional): Variables to format into the docstring
+        variables (dict, optional): Variables to format into the docstring;
+            ``self`` is wrapped so ``{self.__doc__}`` is version-stable
         reindent (str, optional): String to use for reindenting
 
     Returns:
@@ -525,9 +510,9 @@ def prepare_docstring(
         TypeError: If variables arg is not a dict
     """
 
-    variables = variables or {}
-    if not isinstance(variables, dict):
-        raise TypeError(f"Got {type(variables)} instead of dict")
+    variables = dict(variables or {})
+    if variables.get("self") is not None:
+        variables["self"] = CleandocProxy(variables["self"])
 
     if text is None:
         return None
@@ -549,28 +534,5 @@ def prepare_docstring(
     return text
 
 
-class FormatEnv:  # pylint: disable=too-few-public-methods
-    "Format env for docstring variable substitution"
-
-    _default = {
-        "type": "type FUNC",
-    }
-
-    def __init__(self, variables=None):
-        self._variables = dict(variables or {})
-
-    def get(self):
-        "Get dict of vars"
-        out = {}
-        out.update(self._default)
-        for key, value in self._variables.items():
-            # Normalize object.__doc__ across Python versions (3.13+ cleandoc).
-            if key == "self" and value is not None:
-                out[key] = CleandocProxy(value)
-            else:
-                out[key] = value
-        return out
-
-
-class MetaSetting(Fn):  # pylint: disable=too-few-public-methods
+class MetaSetting(_Fn):
     "A setting that is used to configure a node"

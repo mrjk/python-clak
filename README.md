@@ -5,7 +5,7 @@
 </p>
 
 <p align='center'>
-<img src="https://img.shields.io/badge/python-3.10%E2%80%933.14-blue" alt="Python Version">
+<img src="https://img.shields.io/badge/python-3.10%E2%80%933.13-blue" alt="Python Version">
 <img src="https://img.shields.io/badge/license-GPL%20v3-blue" alt="License">
 <img src="https://img.shields.io/pypi/v/mrjk.clak.svg" alt="PyPI">
 </p>
@@ -28,10 +28,11 @@ PyPI: [mrjk.clak](https://pypi.org/project/mrjk.clak/)
 
 ## Requirements
 
-- **Python 3.10–3.14** (declared `>=3.10,<4.0`; CI and local matrix cover 3.10–3.14)
+- **Python 3.10–3.13** (declared `>=3.10,<4.0`; CI and local matrix cover 3.10–3.13).
+  3.14 should work but is not officially supported yet.
 - `argparse` (stdlib)
 
-Developer setup and the version matrix: [Development setup](https://mrjk.github.io/python-clak/project/setup/).
+Developer setup and the version matrix: [Development setup](https://mrjk.github.io/python-clak/about/setup/).
 
 ## Install
 
@@ -101,7 +102,7 @@ class MyCommand(Parser):
 
 ### Nested commands
 
-`Command` binds a child `Parser` (aliases: `SubParser`, `SubCommand`, `Cmd`):
+`Command` binds a child `Parser` (`SubParser` is its class):
 
 ```python
 class MainApp(Parser):
@@ -112,19 +113,21 @@ class MainApp(Parser):
 
 | Component | Mixin / class | Docs |
 | --- | --- | --- |
-| Tables / structured output | `ListViewMixin`, `ShowViewMixin`, `PprintViewMixin` | [Views](https://mrjk.github.io/python-clak/docs/views/) |
-| Colored `--help` | default (Rich extra, TTY) | [Colored help](https://mrjk.github.io/python-clak/docs/help/) |
-| Logging + `-v` | `LoggingOptMixin` | [Logging](https://mrjk.github.io/python-clak/docs/logging/) |
-| XDG paths + config file | `XDGConfigMixin` | [Config](https://mrjk.github.io/python-clak/docs/config/) |
-| Shell completion scripts | `CompCmdRender` | [Completion](https://mrjk.github.io/python-clak/docs/completion/) |
+| Tables / structured output | `ListViewMixin`, `ShowViewMixin`, `PprintViewMixin` | [Views](https://mrjk.github.io/python-clak/documentations/views/) |
+| Prompts, confirm, continue/quit, spinner | `clak.ui` (portable, stdlib only) | [UI](https://mrjk.github.io/python-clak/documentations/ui/) |
+| Unattended runs (`--no-input`, `--yes`, CI) | `RuntimeOptMixin` | [Unattended](https://mrjk.github.io/python-clak/documentations/unattended/) |
+| Colored `--help` | default (Rich extra, TTY) | [Colored help](https://mrjk.github.io/python-clak/documentations/help/) |
+| Logging + `-v` | `LoggingOptMixin` | [Logging](https://mrjk.github.io/python-clak/documentations/logging/) |
+| XDG paths + config file | `XDGConfFileMixin` (+ `XDGDataDirMixin`, `XDGCacheDirMixin`, `XDGLogDirMixin`) | [Config](https://mrjk.github.io/python-clak/documentations/config/) |
+| Shell completion scripts | `CompCmdRender` | [Completion](https://mrjk.github.io/python-clak/documentations/completion/) |
 
 ## Learn more
 
-- [Installation](https://mrjk.github.io/python-clak/quickstart/install/) and [Quickstart](https://mrjk.github.io/python-clak/quickstart/quickstart/)
+- [Installation](https://mrjk.github.io/python-clak/general/install/) and [Quickstart](https://mrjk.github.io/python-clak/general/quickstart/)
 - Guides under `docs/` / the site **Guides** tab
-- Pasteable AI context: [primer](https://mrjk.github.io/python-clak/ai/primer/) · [reference](https://mrjk.github.io/python-clak/ai/reference/)
+- Pasteable AI context: [primer](https://mrjk.github.io/python-clak/references/ai/primer/) · [reference](https://mrjk.github.io/python-clak/references/ai/reference/)
 - Runnable examples in [`examples/`](examples/)
-- Planned work: [Roadmap](https://mrjk.github.io/python-clak/project/roadmap/)
+- Planned work: [Roadmap](https://mrjk.github.io/python-clak/about/roadmap/)
 
 ## Contributing
 

@@ -1,10 +1,20 @@
 """View mixins for automatic CLI rendering and view options.
 
+Every view option is declared once, as a field of a typed settings class
+(:mod:`clak.views.settings`), and exposed here as a :class:`ViewOption` (flag,
+help, CLI parser, ``Meta.view_<name>`` normalizer). A concrete mixin only
+names its view (``view = ListView``): its options and ``Meta.cli_view`` are
+derived from ``view.settings_class``. The ``--flag`` Argument and the
+``meta__config__view_<name>`` declaration are generated from them, and
+settings collection iterates the same registry. Point ``view`` at your own
+``ClakView`` subclass to get a mixin for it.
+
 Option layers (mirror ClakView hierarchy):
 
 1. ClakViewOptMixin — generic (no CLI flags)
-2. TableViewOptMixin — table (Show/List): ``width``, ``format``, ``columns``,
-   ``sort_columns``, ``sort_mode``, ``wrap``, ``add_index``
+2. TableViewOptMixin — table (Show/List): ``width``, ``columns``,
+   ``add_index``, ``format``, ``sort_columns``, ``sort_mode``, ``wrap``,
+   ``yaml_cells``
 3. ListViewMixin — list-only: ``expand_keys``
 4. TextLayoutOptMixin — text wrap: ``line_length``
 5. TextViewOptMixin — text (Markdown/Rst): ``format`` (``view`` / ``raw``)
@@ -31,22 +41,15 @@ Example:
             return [{"name": "a"}, {"name": "b"}]
 """
 
-# pylint: disable=too-few-public-methods,duplicate-code
-
 from __future__ import annotations
 
 import argparse
-import copy
 import logging
-from typing import Any, Mapping, Set
+from dataclasses import dataclass, field
+from typing import Any, Callable, Mapping
 
 from clak.core.descriptors import Argument, MetaSetting
-from clak.core.plugins import PluginHelpers
 from clak.views import (
-    DATA_FORMATS,
-    FORMAT_SCOPES,
-    TEXT_FORMATS,
-    WIDTH_MODES,
     DataView,
     ListView,
     MarkdownView,
@@ -55,101 +58,142 @@ from clak.views import (
     RstView,
     ShowView,
 )
-from clak.views.base import normalize_width_mode, parse_line_length
-from clak.views.table import (
-    normalize_columns,
-    normalize_sort_columns,
-    normalize_wrap,
-    normalize_wrap_min,
-    parse_columns,
-    parse_sort_columns,
-    parse_wrap,
+from clak.views.columns import normalize_wrap_min
+from clak.views.settings import (
+    CompositeSettings,
+    DataSettings,
+    ListSettings,
+    MarkupSettings,
+    TableSettings,
+    TextSettings,
 )
 
 logger = logging.getLogger(__name__)
 
-# Layer option dest sets (explicit unions avoid MRO drift)
-_LAYER_TABLE_DESTS = frozenset(
-    {
-        "width",
-        "format",
-        "columns",
-        "sort_columns",
-        "sort_mode",
-        "wrap",
-        "add_index",
-    }
-)
-_LAYER_LIST_DESTS = frozenset({"expand_keys"})
-_LAYER_TEXT_LAYOUT_DESTS = frozenset({"line_length"})
-_LAYER_TEXT_DESTS = frozenset({"format"})
-_LAYER_DATA_DESTS = frozenset({"format", "compact", "color", "anchors"})
-_LAYER_COMPOSITE_DESTS = frozenset({"format_scope"})
-
-# All known view CLI dests (used to filter Argument collection)
-_VIEW_CLI_OPTION_DESTS = (
-    _LAYER_TABLE_DESTS
-    | _LAYER_LIST_DESTS
-    | _LAYER_TEXT_LAYOUT_DESTS
-    | _LAYER_TEXT_DESTS
-    | _LAYER_DATA_DESTS
-    | _LAYER_COMPOSITE_DESTS
-)
-
-_OUTPUT_OPTIONS_GROUP = "Output options"
-
-_COLUMNS_HELP = (
-    "Comma-separated columns to display (names, 1-based indexes, "
-    "or negatives from end: -1=last)"
-)
-_SORT_COLUMNS_HELP = (
-    "Comma-separated columns to sort by (names, 1-based indexes, "
-    "or negatives from end: -1=last). Use --sort-columns=-1,1 when "
-    "values start with '-'."
-)
-_WIDTH_HELP = (
-    "Table width: content (size to data), fit (shrink if wider than "
-    "terminal), terminal (use terminal width). No wrap when stdout "
-    "is not a TTY."
-)
-_WRAP_HELP = (
-    "Flexible table columns: they expand or shrink to the terminal. "
-    "last (rightmost), first (leftmost), all (any column), or "
-    "comma-separated names/indexes in priority order. Use --wrap=-1 "
-    "when the value starts with '-'. Ignored when width is content or "
-    "stdout is not a TTY."
-)
-_LINE_LENGTH_HELP = (
-    "Wrap text at N columns (default 120), terminal, or nowrap. "
-    "No wrap when stdout is not a TTY."
-)
-_FORMAT_HELP = "Output format (default: view table)"
-_TEXT_FORMAT_HELP = "Output format: view (rendered) or raw (source). Default: view"
-_DATA_FORMAT_HELP = (
-    "Output format: json or yaml. Default: yaml when PyYAML is installed, else json"
-)
-_COMPACT_HELP = "Compact JSON (single line). Ignored for YAML. Default: off"
-_COLOR_HELP = (
-    "Colorize JSON/YAML with rich when available. Default: on for TTY "
-    + "when CLAK_COLORS is enabled"
-)
-_ANCHORS_HELP = (
-    "Allow YAML anchors/aliases for shared references. Ignored for JSON. "
-    + "Default: on"
-)
-_SORT_MODE_HELP = "Sort direction (default: asc)"
-_ADD_INDEX_HELP = "Include key/index column in the table"
-_EXPAND_KEYS_HELP = "Expand nested dict items into table columns"
-_FORMAT_SCOPE_HELP = (
-    "When using CompositeView with machine formats: first (primary "
-    "section only) or all (envelope of every section). Default: first"
-)
+_OUTPUT_OPTIONS_GROUP = "output options"
+_BOOL_FLAG = {"action": argparse.BooleanOptionalAction}
 
 
-class _ViewMixinBase(PluginHelpers):
-    """Shared view-mixin plumbing: option filtering, hook, settings collection."""
+@dataclass(frozen=True)
+class ViewOption:
+    """One view option: CLI flag, ``Meta.view_<name>`` default, and parsers.
 
-    _view_cli_option_names: frozenset[str] = frozenset()
+    Attributes:
+        name: Settings key and argparse dest (``columns``).
+        help: ``--flag`` help text.
+        meta_help: Help for ``meta__config__view_<name>``.
+        arg_kwargs: Extra ``Argument`` kwargs (choices, action, metavar...).
+        parse: CLI string -> setting (None: use the parsed value as-is).
+        normalize: ``Meta`` value -> setting (None: use as-is).
+    """
+
+    name: str
+    help: str
+    meta_help: str
+    arg_kwargs: Mapping[str, Any] = field(default_factory=dict)
+    parse: Callable[[Any], Any] | None = None
+    normalize: Callable[[Any], Any] | None = None
+
+    @property
+    def flag(self) -> str:
+        """``--kebab-case`` flag for this option."""
+        return "--" + self.name.replace("_", "-")
+
+    @property
+    def meta_name(self) -> str:
+        """``Meta`` attribute holding the default (``view_<name>``)."""
+        return f"view_{self.name}"
+
+    def argument(self) -> Argument:
+        """Build the CLI ``Argument`` (default None = unset)."""
+        return Argument(
+            self.flag,
+            default=None,
+            option_group=_OUTPUT_OPTIONS_GROUP,
+            help=self.help,
+            **self.arg_kwargs,
+        )
+
+
+def _option(settings_cls, name: str) -> ViewOption:
+    """Build the :class:`ViewOption` of a settings field from its metadata."""
+    meta = settings_cls.declared()[name].metadata
+    return ViewOption(
+        name,
+        help=meta["help"],
+        meta_help=meta["meta_help"],
+        arg_kwargs=meta["flag"],
+        parse=meta["parse"],
+        normalize=meta["normalize"],
+    )
+
+
+def options_of(settings_cls) -> tuple[ViewOption, ...]:
+    """CLI-exposed options of a settings class (fields declaring ``help``)."""
+    return tuple(
+        _option(settings_cls, name)
+        for name, spec in settings_cls.declared().items()
+        if spec.metadata["help"]
+    )
+
+
+WIDTH = _option(TableSettings, "width")
+COLUMNS = _option(TableSettings, "columns")
+ADD_INDEX = _option(TableSettings, "add_index")
+YAML_CELLS = _option(TableSettings, "yaml_cells")
+TABLE_FORMAT = _option(TableSettings, "format")
+SORT_COLUMNS = _option(TableSettings, "sort_columns")
+SORT_MODE = _option(TableSettings, "sort_mode")
+WRAP = _option(TableSettings, "wrap")
+EXPAND_KEYS = _option(ListSettings, "expand_keys")
+LINE_LENGTH = _option(TextSettings, "line_length")
+TEXT_FORMAT = _option(MarkupSettings, "format")
+DATA_FORMAT = _option(DataSettings, "format")
+COMPACT = _option(DataSettings, "compact")
+COLOR = _option(DataSettings, "color")
+ANCHORS = _option(DataSettings, "anchors")
+FORMAT_SCOPE = _option(CompositeSettings, "format_scope")
+
+# Every declared view option (``*_FORMAT`` share the ``format`` dest).
+VIEW_OPTIONS = (
+    WIDTH,
+    COLUMNS,
+    ADD_INDEX,
+    TABLE_FORMAT,
+    SORT_COLUMNS,
+    SORT_MODE,
+    WRAP,
+    YAML_CELLS,
+    EXPAND_KEYS,
+    LINE_LENGTH,
+    TEXT_FORMAT,
+    DATA_FORMAT,
+    COMPACT,
+    COLOR,
+    ANCHORS,
+    FORMAT_SCOPE,
+)
+# Every view option dest, across all mixins (used to filter Arguments).
+_ALL_VIEW_OPTION_NAMES = frozenset(opt.name for opt in VIEW_OPTIONS)
+
+_SYNTAX_THEME_SETTING = MetaSetting(
+    help=(
+        "Pygments/Rich Syntax theme for DataView and Markdown code. "
+        "Overrides CLAK_SYNTAX_THEME; default ansi_dark"
+    ),
+)
+
+
+class _ViewMixinBase:
+    """Shared view-mixin plumbing: option registry, hook, settings collection."""
+
+    # Options added by this class (not inherited); see ``_view_option_map``.
+    _view_options: tuple[ViewOption, ...] = ()
+    # When True, ``Meta.view_syntax_theme`` feeds the ``theme`` setting.
+    _uses_syntax_theme = False
+
+    # Provided by ``ParserNode`` (the concrete class these mixins combine with).
+    query_cfg_parents: Callable[..., Any]
 
     meta__config__view_cli_options = MetaSetting(
         help=(
@@ -157,13 +201,51 @@ class _ViewMixinBase(PluginHelpers):
             "or a sequence of option names"
         ),
     )
-    meta__view_cli_options = True
 
-    def _enabled_view_options(self) -> Set[str]:
-        available = set(self._view_cli_option_names)
-        configured = self.query_cfg_parents(
-            "view_cli_options", default=True, include_self=True
+    # Set on a concrete mixin: the view it renders with. Its settings class
+    # then provides ``_view_options`` and ``Meta.cli_view``.
+    view: type | None = None
+    # Extra settings classes whose options are exposed too (no view needed).
+    _view_settings_classes: tuple = ()
+
+    def __init_subclass__(cls, **kwargs):
+        """Derive options from ``view``; materialize Arguments and Meta."""
+        super().__init_subclass__(**kwargs)
+        view = vars(cls).get("view")
+        sources = vars(cls).get("_view_settings_classes") or (
+            (view.settings_class,) if view is not None else ()
         )
+        if view is not None and "meta__cli_view" not in vars(cls):
+            cls.meta__cli_view = view
+        if sources and "_view_options" not in vars(cls):
+            inherited = cls._view_option_map()
+            derived: dict[str, ViewOption] = {}
+            for source in sources:
+                for opt in options_of(source):
+                    if opt.name not in derived and inherited.get(opt.name) != opt:
+                        derived[opt.name] = opt
+            cls._view_options = tuple(derived.values())
+        for opt in vars(cls).get("_view_options", ()):
+            if opt.name not in vars(cls):
+                setattr(cls, opt.name, opt.argument())
+            setattr(
+                cls, f"meta__config__{opt.meta_name}", MetaSetting(help=opt.meta_help)
+            )
+
+    @classmethod
+    def _view_option_map(cls) -> dict[str, ViewOption]:
+        """Options of this mixin stack, nearest class wins per name."""
+        out: dict[str, ViewOption] = {}
+        for klass in reversed(cls.__mro__):
+            for opt in vars(klass).get("_view_options", ()):
+                out[opt.name] = opt
+        return out
+
+    def _enabled_view_options(self, node=None) -> set[str]:
+        """View option names enabled by ``Meta.view_cli_options`` on *node*."""
+        node = node or self
+        available = set(self._view_option_map())
+        configured = node.query_cfg_parents("view_cli_options", default=True)
         if configured is True:
             return available
         if configured is False:
@@ -184,9 +266,7 @@ class _ViewMixinBase(PluginHelpers):
 
     def _column_flag_help(self, base_help: str) -> str:
         """Append Available: names from Meta.view_column_names when configured."""
-        names = self.query_cfg_parents(
-            "view_column_names", default=None, include_self=True
-        )
+        names = self.query_cfg_parents("view_column_names", default=None)
         if not names:
             return base_help
         available = ", ".join(str(name) for name in names)
@@ -195,15 +275,15 @@ class _ViewMixinBase(PluginHelpers):
             return f"{base} Available: {available}"
         return f"{base}. Available: {available}"
 
-    def _skip_argument_names(self) -> Set[str]:
-        enabled = self._enabled_view_options()
-        return _VIEW_CLI_OPTION_DESTS - enabled
+    def _skip_argument_names(self) -> frozenset[str]:
+        return _ALL_VIEW_OPTION_NAMES - frozenset(self._enabled_view_options())
 
     def _prepare_argument(self, key: str, arg: Argument) -> Argument:
-        if key in ("columns", "sort_columns", "wrap"):
-            arg = copy.copy(arg)
-            arg.kwargs = dict(arg.kwargs)
-            arg.kwargs["help"] = self._column_flag_help(arg.kwargs.get("help", ""))
+        arg = super()._prepare_argument(key, arg)
+        if key in (COLUMNS.name, SORT_COLUMNS.name, WRAP.name):
+            arg = arg.with_kwargs(
+                help=self._column_flag_help(arg.kwargs.get("help", ""))
+            )
         return arg
 
     @staticmethod
@@ -212,103 +292,40 @@ class _ViewMixinBase(PluginHelpers):
             return args.get(key, default)
         return getattr(args, key, default)
 
-    def _collect_enabled_cli_settings(self, args: Any, enabled: Set[str]) -> dict:
-        """Collect set CLI view flags into a settings dict."""
+    def collect_view_settings(self, args: Any, node=None) -> dict:
+        """Build view render kwargs: set CLI flags, then ``Meta.view_*``.
+
+        *node* is the parser whose ``Meta`` supplies defaults (default: self).
+        """
+        node = node or self
+        options = self._view_option_map()
+        enabled = self._enabled_view_options(node)
         settings: dict = {}
-
-        if "columns" in enabled:
-            raw = self._args_get(args, "columns", None)
-            if raw is not None:
-                settings["columns"] = parse_columns(raw)
-
-        for key in (
-            "add_index",
-            "expand_keys",
-            "width",
-            "format",
-            "format_scope",
-            "sort_mode",
-            "line_length",
-            "compact",
-            "color",
-            "anchors",
-        ):
-            if key not in enabled:
+        for name, opt in options.items():
+            if name not in enabled:
                 continue
-            value = self._args_get(args, key, None)
+            raw = self._args_get(args, name, None)
+            if raw is not None:
+                settings[name] = opt.parse(raw) if opt.parse else raw
+                continue
+            value = node.query_cfg_parents(opt.meta_name, default=None)
             if value is not None:
-                settings[key] = value
+                settings[name] = opt.normalize(value) if opt.normalize else value
 
-        if "wrap" in enabled:
-            raw = self._args_get(args, "wrap", None)
-            if raw is not None:
-                settings["wrap"] = parse_wrap(raw)
-
-        if "sort_columns" in enabled:
-            raw = self._args_get(args, "sort_columns", None)
-            if raw is not None:
-                settings["sort_columns"] = parse_sort_columns(raw)
-
-        return settings
-
-    def _apply_meta_view_defaults(
-        self, settings: dict, enabled: Set[str] | None = None
-    ) -> None:
-        """Fill unset settings from Meta.view_* defaults (enabled options only)."""
-        meta_defaults = (
-            ("columns", "view_columns", normalize_columns),
-            ("sort_columns", "view_sort_columns", normalize_sort_columns),
-            ("sort_mode", "view_sort_mode", None),
-            ("width", "view_width", normalize_width_mode),
-            ("line_length", "view_line_length", parse_line_length),
-            ("wrap", "view_wrap", normalize_wrap),
-            ("format", "view_format", None),
-            ("format_scope", "view_format_scope", None),
-            ("add_index", "view_add_index", None),
-            ("expand_keys", "view_expand_keys", None),
-            ("compact", "view_compact", None),
-            ("color", "view_color", None),
-            ("anchors", "view_anchors", None),
-        )
-        for key, meta_name, normalizer in meta_defaults:
-            if enabled is not None and key not in enabled:
-                continue
-            if key in settings:
-                continue
-            value = self.query_cfg_parents(meta_name, default=None, include_self=True)
-            if value is None:
-                continue
-            settings[key] = normalizer(value) if normalizer else value
-
-        if "wrap" in self._view_cli_option_names and "wrap_min" not in settings:
-            value = self.query_cfg_parents(
-                "view_wrap_min", default=None, include_self=True
-            )
+        if WRAP.name in options:
+            value = node.query_cfg_parents("view_wrap_min", default=None)
             if value is not None:
                 settings["wrap_min"] = normalize_wrap_min(value)
 
-        if getattr(self, "_uses_syntax_theme", False) and "theme" not in settings:
-            value = self.query_cfg_parents(
-                "view_syntax_theme", default=None, include_self=True
-            )
+        if self._uses_syntax_theme:
+            value = node.query_cfg_parents("view_syntax_theme", default=None)
             if value is not None:
                 settings["theme"] = value
-
-    def collect_view_settings(self, args: Any) -> dict:
-        """Build view render kwargs from parsed CLI args (only set flags)."""
-        enabled = self._enabled_view_options()
-        settings = self._collect_enabled_cli_settings(args, enabled)
-        self._apply_meta_view_defaults(settings, enabled)
         return settings
 
-    def cli_hook__views(self, instance, ctx, **_):  # pylint: disable=unused-argument
-        "Collect view CLI options into ctx.plugins and stash on root for dispatch."
-        settings = self.collect_view_settings(ctx.args)
-        runtime = getattr(ctx, "runtime", None)
-        if runtime is not None:
-            runtime.get_size()
-            settings["term_width"] = runtime.term_width
-            settings["stdout_tty"] = runtime.stdout_tty
+    def cli_hook__views(self, instance, ctx, **_):
+        "Collect view CLI options into ctx.plugins['view_settings']."
+        settings = self.collect_view_settings(ctx.args, node=instance)
         ctx.plugins["view_settings"] = settings
         logger.debug("View settings for %s: %s", instance, settings)
 
@@ -316,34 +333,20 @@ class _ViewMixinBase(PluginHelpers):
 class ClakViewOptMixin(_ViewMixinBase):
     """Layer 1: generic ClakView (no CLI flags)."""
 
-    _view_cli_option_names = frozenset()
-
 
 class TableViewOptMixin(ClakViewOptMixin):
     """Layer 2: table view options shared by Show and List."""
 
-    _view_cli_option_names = _LAYER_TABLE_DESTS
-
-    meta__config__view_width = MetaSetting(
-        help="Default table width: content, fit, or terminal",
+    _view_options = (
+        WIDTH,
+        COLUMNS,
+        ADD_INDEX,
+        TABLE_FORMAT,
+        SORT_COLUMNS,
+        SORT_MODE,
+        WRAP,
+        YAML_CELLS,
     )
-    meta__view_width = None
-
-    width = Argument(
-        "--width",
-        choices=sorted(WIDTH_MODES),
-        default=None,
-        option_group=_OUTPUT_OPTIONS_GROUP,
-        help=_WIDTH_HELP,
-    )
-
-    meta__config__view_columns = MetaSetting(
-        help=(
-            "Default columns when --columns is unset "
-            "(string, int index, or sequence; same syntax as --columns)"
-        ),
-    )
-    meta__view_columns = None
 
     meta__config__view_column_names = MetaSetting(
         help=(
@@ -351,86 +354,11 @@ class TableViewOptMixin(ClakViewOptMixin):
             "--sort-columns help (view_columns remains the default display subset)"
         ),
     )
-    meta__view_column_names = None
-
-    meta__config__view_sort_columns = MetaSetting(
-        help=(
-            "Default sort columns when --sort-columns is unset "
-            "(string, int index, or sequence; same syntax as --sort-columns)"
-        ),
-    )
-    meta__view_sort_columns = None
-
-    meta__config__view_sort_mode = MetaSetting(
-        help="Default sort mode: asc or desc",
-    )
-    meta__view_sort_mode = None
-
-    meta__config__view_wrap = MetaSetting(
-        help=(
-            "Flexible table columns: last, first, all, or column "
-            "names/indexes (same syntax as --columns)"
-        ),
-    )
-    meta__view_wrap = None
-
     meta__config__view_wrap_min = MetaSetting(
         help=(
             "Shrink floor for flexible columns: positive int (all of them) "
             "or mapping of column spec to positive int"
         ),
-    )
-    meta__view_wrap_min = None
-
-    meta__config__view_format = MetaSetting(
-        help="Default output format: view, yaml, json, or csv",
-    )
-    meta__view_format = None
-
-    meta__config__view_add_index = MetaSetting(
-        help="Default for --add-index / --no-add-index",
-    )
-    meta__view_add_index = None
-
-    columns = Argument(
-        "--columns",
-        default=None,
-        option_group=_OUTPUT_OPTIONS_GROUP,
-        help=_COLUMNS_HELP,
-    )
-    add_index = Argument(
-        "--add-index",
-        action=argparse.BooleanOptionalAction,
-        default=None,
-        option_group=_OUTPUT_OPTIONS_GROUP,
-        help=_ADD_INDEX_HELP,
-    )
-    format = Argument(
-        "--format",
-        choices=["view", "yaml", "json", "csv"],
-        default=None,
-        option_group=_OUTPUT_OPTIONS_GROUP,
-        help=_FORMAT_HELP,
-    )
-    sort_columns = Argument(
-        "--sort-columns",
-        default=None,
-        option_group=_OUTPUT_OPTIONS_GROUP,
-        help=_SORT_COLUMNS_HELP,
-    )
-    sort_mode = Argument(
-        "--sort-mode",
-        choices=["asc", "desc"],
-        default=None,
-        option_group=_OUTPUT_OPTIONS_GROUP,
-        help=_SORT_MODE_HELP,
-    )
-    wrap = Argument(
-        "--wrap",
-        default=None,
-        metavar="MODE|COL,...",
-        option_group=_OUTPUT_OPTIONS_GROUP,
-        help=_WRAP_HELP,
     )
 
 
@@ -443,8 +371,7 @@ class ShowViewMixin(TableViewOptMixin):
     Configure exposed flags with ``Meta.view_cli_options``.
     """
 
-    _view_cli_option_names = _LAYER_TABLE_DESTS
-    meta__cli_view = ShowView
+    view = ShowView
 
 
 class ListViewMixin(TableViewOptMixin):
@@ -456,41 +383,13 @@ class ListViewMixin(TableViewOptMixin):
     Configure exposed flags with ``Meta.view_cli_options``.
     """
 
-    _view_cli_option_names = _LAYER_TABLE_DESTS | _LAYER_LIST_DESTS
-    meta__cli_view = ListView
-
-    meta__config__view_expand_keys = MetaSetting(
-        help="Default for --expand-keys / --no-expand-keys",
-    )
-    meta__view_expand_keys = None
-
-    expand_keys = Argument(
-        "--expand-keys",
-        action=argparse.BooleanOptionalAction,
-        default=None,
-        option_group=_OUTPUT_OPTIONS_GROUP,
-        help=_EXPAND_KEYS_HELP,
-    )
+    view = ListView
 
 
 class TextLayoutOptMixin(ClakViewOptMixin):
     """Text wrap options shared by Raw, Pprint, Markdown, Rst, and Composite."""
 
-    _view_cli_option_names = _LAYER_TEXT_LAYOUT_DESTS
-
-    meta__config__view_line_length = MetaSetting(
-        help="Default text wrap: positive int, terminal, or nowrap",
-    )
-    meta__view_line_length = None
-
-    line_length = Argument(
-        "--line-length",
-        type=parse_line_length,
-        default=None,
-        metavar="N|terminal|nowrap",
-        option_group=_OUTPUT_OPTIONS_GROUP,
-        help=_LINE_LENGTH_HELP,
-    )
+    _view_options = (LINE_LENGTH,)
 
 
 class PprintViewMixin(TextLayoutOptMixin):
@@ -499,27 +398,13 @@ class PprintViewMixin(TextLayoutOptMixin):
     Adds ``--line-length``. Configure exposed flags with ``Meta.view_cli_options``.
     """
 
-    _view_cli_option_names = _LAYER_TEXT_LAYOUT_DESTS
-    meta__cli_view = PprintView
+    view = PprintView
 
 
 class TextViewOptMixin(TextLayoutOptMixin):
     """Layer 2: text view options shared by Markdown and Rst."""
 
-    _view_cli_option_names = _LAYER_TEXT_LAYOUT_DESTS | _LAYER_TEXT_DESTS
-
-    meta__config__view_format = MetaSetting(
-        help="Default output format: view (rendered) or raw (source)",
-    )
-    meta__view_format = None
-
-    format = Argument(
-        "--format",
-        choices=sorted(TEXT_FORMATS),
-        default=None,
-        option_group=_OUTPUT_OPTIONS_GROUP,
-        help=_TEXT_FORMAT_HELP,
-    )
+    _view_options = (TEXT_FORMAT,)
 
 
 class RawViewMixin(TextLayoutOptMixin):
@@ -528,8 +413,7 @@ class RawViewMixin(TextLayoutOptMixin):
     Adds ``--line-length``. Configure exposed flags with ``Meta.view_cli_options``.
     """
 
-    _view_cli_option_names = _LAYER_TEXT_LAYOUT_DESTS
-    meta__cli_view = RawView
+    view = RawView
 
 
 class MarkdownViewMixin(TextViewOptMixin):
@@ -540,17 +424,9 @@ class MarkdownViewMixin(TextViewOptMixin):
     ``ansi_dark``. Configure exposed flags with ``Meta.view_cli_options``.
     """
 
-    _view_cli_option_names = _LAYER_TEXT_LAYOUT_DESTS | _LAYER_TEXT_DESTS
     _uses_syntax_theme = True
-    meta__cli_view = MarkdownView
-
-    meta__config__view_syntax_theme = MetaSetting(
-        help=(
-            "Pygments/Rich Syntax theme for markdown code fences. "
-            "Overrides CLAK_SYNTAX_THEME; default ansi_dark"
-        ),
-    )
-    meta__view_syntax_theme = None
+    view = MarkdownView
+    meta__config__view_syntax_theme = _SYNTAX_THEME_SETTING
 
 
 class RstViewMixin(TextViewOptMixin):
@@ -560,8 +436,7 @@ class RstViewMixin(TextViewOptMixin):
     Configure exposed flags with ``Meta.view_cli_options``.
     """
 
-    _view_cli_option_names = _LAYER_TEXT_LAYOUT_DESTS | _LAYER_TEXT_DESTS
-    meta__cli_view = RstView
+    view = RstView
 
 
 class DataViewMixin(_ViewMixinBase):
@@ -573,69 +448,9 @@ class DataViewMixin(_ViewMixinBase):
     ``ansi_dark``. Configure exposed flags with ``Meta.view_cli_options``.
     """
 
-    _view_cli_option_names = _LAYER_DATA_DESTS
     _uses_syntax_theme = True
-    meta__cli_view = DataView
-
-    meta__config__view_format = MetaSetting(
-        help="Default data format: json, yaml, or unset for auto",
-    )
-    meta__view_format = None
-
-    meta__config__view_compact = MetaSetting(
-        help="Default for --compact / --no-compact (JSON only)",
-    )
-    meta__view_compact = None
-
-    meta__config__view_color = MetaSetting(
-        help="Default for --color / --no-color",
-    )
-    meta__view_color = None
-
-    meta__config__view_anchors = MetaSetting(
-        help="Default for --anchors / --no-anchors (YAML only)",
-    )
-    meta__view_anchors = None
-
-    meta__config__view_syntax_theme = MetaSetting(
-        help=(
-            "Pygments/Rich Syntax theme for DataView and Markdown code. "
-            "Overrides CLAK_SYNTAX_THEME; default ansi_dark"
-        ),
-    )
-    meta__view_syntax_theme = None
-
-    format = Argument(
-        "--format",
-        choices=sorted(DATA_FORMATS),
-        default=None,
-        option_group=_OUTPUT_OPTIONS_GROUP,
-        help=_DATA_FORMAT_HELP,
-    )
-
-    compact = Argument(
-        "--compact",
-        action=argparse.BooleanOptionalAction,
-        default=None,
-        option_group=_OUTPUT_OPTIONS_GROUP,
-        help=_COMPACT_HELP,
-    )
-
-    color = Argument(
-        "--color",
-        action=argparse.BooleanOptionalAction,
-        default=None,
-        option_group=_OUTPUT_OPTIONS_GROUP,
-        help=_COLOR_HELP,
-    )
-
-    anchors = Argument(
-        "--anchors",
-        action=argparse.BooleanOptionalAction,
-        default=None,
-        option_group=_OUTPUT_OPTIONS_GROUP,
-        help=_ANCHORS_HELP,
-    )
+    view = DataView
+    meta__config__view_syntax_theme = _SYNTAX_THEME_SETTING
 
 
 class CompositeViewMixin(TextLayoutOptMixin, TableViewOptMixin):
@@ -651,34 +466,4 @@ class CompositeViewMixin(TextLayoutOptMixin, TableViewOptMixin):
     markdown source is in ``--format-scope all`` envelopes, not ``--format raw``.
     """
 
-    _view_cli_option_names = (
-        _LAYER_TABLE_DESTS
-        | _LAYER_LIST_DESTS
-        | _LAYER_COMPOSITE_DESTS
-        | _LAYER_TEXT_LAYOUT_DESTS
-    )
-
-    meta__config__view_format_scope = MetaSetting(
-        help="Default format scope for CompositeView: first or all",
-    )
-    meta__view_format_scope = None
-
-    meta__config__view_expand_keys = MetaSetting(
-        help="Default for --expand-keys / --no-expand-keys",
-    )
-    meta__view_expand_keys = None
-
-    expand_keys = Argument(
-        "--expand-keys",
-        action=argparse.BooleanOptionalAction,
-        default=None,
-        option_group=_OUTPUT_OPTIONS_GROUP,
-        help=_EXPAND_KEYS_HELP,
-    )
-    format_scope = Argument(
-        "--format-scope",
-        choices=sorted(FORMAT_SCOPES),
-        default=None,
-        option_group=_OUTPUT_OPTIONS_GROUP,
-        help=_FORMAT_SCOPE_HELP,
-    )
+    _view_settings_classes = (CompositeSettings, TextSettings)

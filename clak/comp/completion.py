@@ -1,29 +1,16 @@
-"""
-Register a Python executable for use with the argcomplete module.
+"""Shell completion (argcomplete) as a subcommand or a ``--completion`` flag.
 
-To perform the registration, source the output of this script in your bash shell
-(quote the output to avoid interpolation).
+- ``CompCmdRender``: ready-made ``completion`` subcommand
+  (``--shell``, ``--executable``, ...).
+- ``CompRenderOptMixin``: ``--completion`` flag printing bash shellcode.
 
-Example:
-
-    $ eval "$(register-python-argcomplete my-favorite-script.py)"
-
-For Tcsh
-
-    $ eval `register-python-argcomplete --shell tcsh my-favorite-script.py`
-
-For Fish
-
-    $ register-python-argcomplete --shell fish my-favourite-script.py \
-        > ~/.config/fish/my-favourite-script.py.fish
+Register the output in your shell, e.g. ``eval "$(my-app completion)"``.
 """
 
 import argparse
 import logging
 import sys
 from types import SimpleNamespace
-
-import argcomplete
 
 from clak.core.descriptors import Argument
 from clak.core.parser import Parser
@@ -34,7 +21,16 @@ logger = logging.getLogger(__name__)
 # ============================
 
 
-class CompRenderMixin:  # pylint: disable=too-few-public-methods
+def _resolve_prog(ctx) -> str:
+    """Executable name to complete: app proc name, root prog, then argv[0]."""
+    return (
+        getattr(ctx, "app_proc_name", None)
+        or getattr(ctx.cli_root, "proc_name", None)
+        or sys.argv[0]
+    )
+
+
+class CompRenderMixin:
     "Completion support Methods"
 
     def print_completion_stdout(self, args: SimpleNamespace) -> None:
@@ -51,6 +47,8 @@ class CompRenderMixin:  # pylint: disable=too-few-public-methods
                 complete_arguments: Optional arguments to pass to complete command
                 external_argcomplete_script: Optional external completion script
         """
+
+        import argcomplete
 
         sys.stdout.write(
             argcomplete.shellcode(
@@ -98,7 +96,7 @@ class CompRenderCmdMixin(CompRenderMixin):
         default=None,
     )
 
-    def cli_run(self, ctx, **kwargs):  # pylint: disable=unused-argument
+    def cli_run(self, ctx, **kwargs):
         """Command completion support mixin.
 
         Adds command completion support to parsers by providing arguments to configure
@@ -120,12 +118,7 @@ class CompRenderCmdMixin(CompRenderMixin):
         args = ctx.args
         executable = getattr(args, "executable", None)
         if not executable:
-            prog = getattr(ctx, "app_proc_name", None) or getattr(
-                ctx.cli_root, "proc_name", None
-            )
-            if not prog:
-                prog = sys.argv[0]
-            args.executable = [prog]
+            args.executable = [_resolve_prog(ctx)]
         self.print_completion_stdout(args)
 
 
@@ -155,25 +148,18 @@ class CompRenderOptMixin(CompRenderMixin):
             my-app --completion
         """
 
-        args = ctx.args
-
-        prog = getattr(ctx, "app_proc_name", None) or getattr(
-            ctx.cli_root, "proc_name", None
+        if ctx.args.completion_cmd is not True:
+            return super().cli_run(ctx=ctx, **kwargs)
+        self.print_completion_stdout(
+            SimpleNamespace(
+                executable=[_resolve_prog(ctx)],
+                shell="bash",
+                use_defaults=True,
+                complete_arguments=[],
+                external_argcomplete_script=None,
+            )
         )
-        if not prog:
-            prog = sys.argv[0]
-
-        kwargs = {
-            "executable": [prog],
-            "shell": "bash",
-            "use_defaults": True,
-            "complete_arguments": [],
-            "external_argcomplete_script": None,
-        }
-        if args.completion_cmd is True:
-            self.print_completion_stdout(SimpleNamespace(**kwargs))
-        else:
-            super().cli_run(ctx, **kwargs)
+        return None
 
 
 # Command configuration

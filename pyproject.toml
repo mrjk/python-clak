@@ -1,25 +1,24 @@
 [project]
 name = "mrjk.clak"
-version = "0.6.1"
+version = "0.7.0a1"
 description = "Command Line avec Klass"
 authors = [
     {name = "mrjk", email = "mrjk.78@gmail.com"}
 ]
 license = "GPL-3.0-only"
 readme = "README.md"
+license-files = ["LICENSE.txt"]
 requires-python = ">=3.10,<4.0"
 classifiers = [
     "Development Status :: 4 - Beta",
     "Environment :: Console",
     "Intended Audience :: Developers",
-    "License :: OSI Approved :: GNU General Public License v3 (GPLv3)",
     "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
-    "Programming Language :: Python :: 3.14",
     "Topic :: Software Development :: Libraries :: Python Modules",
     "Topic :: System :: Shells",
 ]
@@ -39,42 +38,122 @@ colors = ["coloredlogs (>=15.0.1,<16.0.0)"]
 config = ["pyyaml (>=6.0,<7.0)"]
 markdown = ["rich (>=14.0.0,<15.0.0)"]
 rst = ["docutils (>=0.21.0,<1.0.0)"]
-
-[tool.poetry]
-packages = [{include = "clak/"}]
-
+api = ["fastapi (>=0.115,<1.0)", "uvicorn (>=0.30,<1.0)"]
 
 [build-system]
-requires = ["poetry-core>=2.0.0,<3.0.0"]
-build-backend = "poetry.core.masonry.api"
+requires = ["uv_build>=0.9.0,<0.14.0"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+# Distribution is `mrjk.clak` but the import package is `clak/` at repo root.
+module-name = "clak"
+module-root = ""
 
 
 # Dependencies groups
 # ========================
 
-[tool.poetry.group.dev.dependencies]
-coloredlogs = "^15.0.1"
-black = "^24.10.0"
-pytest = "^8.3.4"
-pytest-cov = "^6.0.0"
-jupyterlab = "^4.3.4"
-pytest-regressions = "^2.6.0"
-pytest-clarity = "^1.0.1"
-pylint = "^3.3.3"
-yamllint = "^1.35.1"
-pymarkdownlnt = "^0.9.26"
-pytest-tagging = "^1.6.0"
-sh = "^2.2.1"
-rich = "^14.0.0"
-docutils = "^0.21.0"
+[dependency-groups]
+dev = [
+    "coloredlogs>=15.0.1,<16",
+    "ruff>=0.14",
+    "ty>=0.0.1a20",
+    "pytest>=8.3.4,<9",
+    "pytest-cov>=6.0.0,<7",
+    "jupyterlab>=4.3.4,<5",
+    "pytest-regressions>=2.6.0,<3",
+    "pytest-clarity>=1.0.1,<2",
+    "yamllint>=1.35.1,<2",
+    "pymarkdownlnt>=0.9.26,<0.10",
+    "pytest-tagging>=1.6.0,<2",
+    "sh>=2.2.1,<3",
+    "rich>=14.0.0,<15",
+    "docutils>=0.21.0,<0.22",
+    "fastapi>=0.115,<1",
+    "uvicorn>=0.30,<1",
+    "httpx>=0.27,<1",
+    "commitizen>=4.20,<5",
+]
+docs = [
+    "mkdocs-material>=9.5.49,<10",
+    "mkdocs-simple-hooks>=0.1.5,<0.2",
+    "mkdocstrings[python]>=1.0.0,<2",
+    "mkdocs-awesome-pages-plugin>=2.10.1,<3",
+    "mdx-truly-sane-lists>=1.3,<2",
+    "pylint>=3.3,<4",
+]
 
-[tool.poetry.group.docs.dependencies]
-mkdocs-material = "^9.5.49"
-mkdocs-simple-hooks = "^0.1.5"
-mkdocstrings = {extras = ["python"], version = "^1.0.0"}
-mkdocs-awesome-pages-plugin = "^2.10.1"
-mdx-truly-sane-lists = "^1.3"
-pylint = "^3.3.3"
+[tool.uv]
+# Same as Poetry's non-optional groups: `uv sync` installs dev + docs.
+default-groups = ["dev", "docs"]
+
+[[tool.uv.index]]
+name = "testpypi"
+url = "https://test.pypi.org/simple/"
+publish-url = "https://test.pypi.org/legacy/"
+explicit = true
+
+
+# Release: commitizen (bump, changelog, commit, tag)
+# ========================
+# See docs/content/about/release.md
+[tool.commitizen]
+name = "cz_conventional_commits"
+version_provider = "uv"            # updates pyproject.toml + uv.lock
+version_scheme = "pep440"
+tag_format = "v$version"
+major_version_zero = true          # pre-1.0: breaking change bumps minor
+annotated_tag = true
+bump_message = "bump: version v$new_version"
+changelog_file = "CHANGELOG.md"
+changelog_incremental = true
+update_changelog_on_bump = false   # Taskfile release tasks pass --changelog
+change_type_map = { feat = "Added", fix = "Fixed", refactor = "Changed", perf = "Performance" }
+change_type_order = ["BREAKING CHANGE", "Added", "Changed", "Fixed", "Performance"]
+
+
+# Ruff / ty config
+# ========================
+[tool.ruff]
+line-length = 88
+target-version = "py310"
+extend-exclude = ["docs/site", "dist", "*.md"]
+
+[tool.ruff.lint]
+# E/F/W: pycodestyle+pyflakes, I: isort, B: bugbear, UP: pyupgrade
+select = ["E", "F", "W", "I", "B", "UP"]
+# Style-only: keep `typing.List` etc. imports and non-strict zip for now.
+ignore = ["UP035", "B905", "E501"]  # E501: line length is left to `ruff format`
+
+[tool.ruff.lint.per-file-ignores]
+"**/__init__.py" = ["F401"]  # re-exports
+"clak/comp/api.py" = ["B008"]  # FastAPI Depends()/Body() idiom
+"tests/features/demo_features/*" = ["W291"]  # trailing space is part of snapshots
+"tests/**" = ["E402", "B017", "B025"]
+
+[tool.ty.environment]
+python-version = "3.10"
+
+[tool.ty.src]
+include = ["clak"]
+
+# clak is heavily dynamic (descriptors, mixins, runtime-injected attributes).
+# Keep these as warnings until the code base is annotated; everything else errors.
+[tool.ty.rules]
+missing-attribute = "warn"
+possibly-missing-attribute = "warn"
+invalid-parameter-default = "warn"
+invalid-assignment = "warn"
+invalid-argument-type = "warn"
+unsupported-operator = "warn"
+missing-union-attribute = "warn"
+incompatible-method-override = "warn"
+invalid-explicit-return = "warn"
+not-callable = "warn"
+not-iterable = "warn"
+no-matching-overload = "warn"
+unknown-argument = "warn"
+unresolved-reference = "warn"
 
 
 # Pytest config

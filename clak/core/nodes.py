@@ -1,134 +1,49 @@
-"""
-Core node classes and utilities for the Clak framework.
+"""Node tree and ``Meta`` configuration lookup (base of ParserNode).
 
-This module provides the foundational classes and types used throughout Clak for
-building command-line interfaces. It includes special null-type markers for handling
-unset values and configuration inheritance.
-
-Key components:
-- NullType: Base class for special null-type markers
-- NotSet: Marker for unset configuration values 
-- UnSetArg: Marker for unset command arguments
-- Node: Base class for building hierarchical command structures
-- Fn: Function wrapper for command handlers
+A setting ``<name>`` is declared with ``meta__config__<name>`` and read, in
+order, from ``self._<name>``, ``self.Meta.<name>`` then ``self.meta__<name>``.
 """
 
 import copy
-import logging
+from typing import Any
 
-# from pprint import pprint
-from types import SimpleNamespace
-from typing import Any, List, Tuple, Union
+from clak.exception import ConfigurationError, MissingMetaError
 
-logger = logging.getLogger(__name__)
-
-# pylint: disable=too-few-public-methods
-
-__all__ = [
-    "NOT_SET",
-    "UNSET_ARG",
-    "ConfigurationError",
-    "Fn",
-    "MissingMetaError",
-    "Node",
-    "NotSet",
-    "NullType",
-    "UnSetArg",
-]
+__all__ = ["NOT_SET", "Node"]
 
 
-class NullType:
-    """
-    A special type that behaves as a replacement for None.
-    We have to put a new default value to know if a variable has been set by
-    the user explicitly. This is useful for the ``CommandLine`` loader, when
-    CLI parsers force you to set a default value, and thus, break the discovery
-    chain.
+class _NotSet:
+    """Falsy marker for "no value", distinct from ``None``."""
 
-    This is intentionally a simple class with minimal methods as it serves
-    as a base for null-type markers.
-    """
-
-    def repr(self):
-        "Return string representation"
-        return "<NONE_TYPE>"
-
-    def __str__(self):
-        return self.repr()
+    __slots__ = ()
 
     def __repr__(self):
-        return self.repr()
+        return "<NOT_SET>"
+
+    __str__ = __repr__
 
     def __bool__(self):
         return False
 
 
-class NotSet(NullType):
-    """Represent an unset arg.
-
-    Simple marker class intentionally containing minimal functionality.
-    """
-
-    def repr(self):
-        return "<NOT_SET>"
-
-
-class UnSetArg(NullType):
-    """Represent an unset arg.
-
-    Simple marker class intentionally containing minimal functionality.
-    """
-
-    def repr(self):
-        return "<UNSET_ARG>"
-
-
-NOT_SET = NotSet()
-UNSET_ARG = UnSetArg()
-
-
-class Fn(SimpleNamespace):
-    """A simple namespace that keeps in memory its init arguments.
-
-    This class is intentionally minimal as it serves as a function wrapper.
-    """
-
-    def __init__(self, *args, **kwargs):
-        super().__init__()
-        self.args = args
-        self.kwargs = kwargs
-
-
-class ConfigurationError(Exception):
-    """Raised when a configuration setting cannot be found."""
-
-
-class MissingMetaError(ConfigurationError):
-    """Raised when a meta setting is not declared before being used."""
+NOT_SET = _NotSet()
+_REQUIRED = object()  # "no default given": raise instead of returning one
 
 
 class Node:
-    "New version and simpler version of node"
+    "A named node in a parent/children tree with Meta settings lookup"
 
-    name: str = None
-    parent: "Node" = None
+    name: str | None = None
+    parent: "Node | None" = None
 
     class Meta:
-        """Class to store class-level configuration overrides.
+        """Class-level configuration overrides (empty container)."""
 
-        This is intentionally an empty class used as a configuration container.
-        """
-
-    def __init__(self, name=UNSET_ARG, parent=None):
-
-        # Initialize name
-        self.name = (
-            name if name is not UNSET_ARG else f"{self.__class__.__name__}"
-        )  # ({hex(id(self))})"
+    def __init__(self, name=None, parent=None):
+        self.name = self.__class__.__name__ if name is None else name
         if not isinstance(self.name, str):
             raise TypeError(f"Node name must be a str, got {type(self.name).__name__}")
 
-        # Initialize parent
         self.parent = parent
         if not isinstance(self.parent, (Node, type(None))):
             raise TypeError(
@@ -136,8 +51,7 @@ class Node:
             )
 
     def get_hierarchy(self):
-        "Return the hierarchy of the node"
-
+        "Return the nodes from the root down to self"
         hierarchy = []
         current = self
         while current is not None:
@@ -146,185 +60,75 @@ class Node:
         hierarchy.reverse()
         return hierarchy
 
-    def get_name(self, attr="name", default=UNSET_ARG):
-        "Return the name of the parser"
-        if default is not UNSET_ARG:
-            return getattr(self, attr, default)
-        return getattr(self, attr)
-
     def get_fname(self, attr="name"):
-        "Return the full name of the parser"
-        parents = self.get_hierarchy()
+        "Return the dotted full name of the node (from ``attr`` of each node)"
+        return ".".join(getattr(x, attr, None) or "" for x in self.get_hierarchy())
 
-        if parents:
-            fname = [x.get_name(attr=attr, default=None) or "" for x in parents]
-            return ".".join(fname) or ""
-        return ""
+    def query_cfg_parents(
+        self, name: str, default: Any = _REQUIRED, include_self: bool = True
+    ) -> Any:
+        """Query a setting from this node (or its parent) up to the root.
 
-    def query_cfg_parents(  # pylint: disable=too-many-branches
-        self,
-        name: str,
-        default: Any = UNSET_ARG,
-        include_self: bool = True,
-        report: bool = False,
-    ) -> Union[Any, Tuple[Any, Union[str, List[str]]]]:
-        """Query configuration from parent objects in the hierarchy.
-
-        Args:
-            name: Configuration setting name to query
-            default: Default value if setting is not found
-            include_self: Whether to include this node in the search
-            report: Whether to return detailed report of the search
-
-        Returns:
-            If report=False:
-                The configuration value found in the hierarchy or default
-            If report=True:
-                Tuple of (value, report_str) where report_str contains search details
+        The setting must be declared (``meta__config__<name>``) on at least
+        one node of the lookup chain; values are then read from every node,
+        closest first, so a plain subcommand's ``Meta`` overrides a setting
+        declared by a mixin on an ancestor.
 
         Raises:
-            ConfigurationError: If no parent exists, include_self=False, and no default provided
+            MissingMetaError: The setting is not declared in the lookup chain
+            ConfigurationError: No value found and no default provided
         """
-
-        # Fast exit or raise exception
-        if not self.parent and include_self is False:
-            if default is not UNSET_ARG:
-                if report:
-                    return default, "No parents, return default value"
+        declare_attr = f"meta__config__{name}"
+        node = self if include_self else self.parent
+        if node is None:
+            if default is not _REQUIRED:
                 return default
-            msg = (
-                f"Setting '{name}' has not been declared in hierarchy of '{repr(self)}'"
-            )
-            raise ConfigurationError(msg)
+            raise ConfigurationError(self._not_declared_msg(name))
 
-        # Prepare lookup chain
-        _report = []
-        parents = self.get_hierarchy()
-        if include_self is False:
-            parents = parents[:-1]
-        parents.reverse()  # Start from self/immediate parent
-        out = NOT_SET
-        last_checked_parent = None
-
+        # Single pass, closest node first: remember the first value found and
+        # whether any node of the chain declares the setting.
         declared = False
-        for parent in parents:
-            last_checked_parent = parent
-            _report.append(f"Check '{name}' in parent {parent}")
-
-            # If not found in direct attribute, try query_cfg_inst
-            try:
-                out, _report2 = parent.query_cfg_inst(
-                    name,
-                    default=NOT_SET,
-                    report=True,
-                    raise_on_undeclared=True,
-                )
-                declared = declared or True
-                _report.append(_report2)
-                if out is not NOT_SET:
-                    _report.append(f"Found '{name}' in parent {parent}= {out}")
-                    break
-            except MissingMetaError:
-                declared = declared or False
-                continue
-            except IndexError:
-                declared = declared or False
-                continue
+        found = NOT_SET
+        while node is not None:
+            if not declared and getattr(node, declare_attr, None) is not None:
+                declared = True
+            if found is NOT_SET:
+                found = node.query_cfg_inst(name, default=NOT_SET)
+            if declared and found is not NOT_SET:
+                return found
+            node = node.parent
 
         if not declared:
-            msg = (
-                f"Missing 'meta__config__{name}', "
+            raise MissingMetaError(
+                f"Missing '{declare_attr}', "
                 f"this option has not been declared in any parents of {self!r}"
             )
-            raise MissingMetaError(msg)
+        if default is _REQUIRED:
+            raise ConfigurationError(self._not_declared_msg(name))
+        return default
 
+    def _not_declared_msg(self, name: str) -> str:
+        return f"Setting '{name}' has not been declared in hierarchy of '{self!r}'"
+
+    def query_cfg_inst(self, name, default=_REQUIRED):
+        """Query a setting on this node only (dict/list values are copied).
+
+        Lookup: ``self._<name>``, ``self.Meta.<name>``, ``self.meta__<name>``,
+        then *default*. Raises ``IndexError`` when nothing matches.
+        """
+        out = getattr(self, f"_{name}", NOT_SET)
         if out is NOT_SET:
-            _report.append(f"NotFound '{name}' in parent: {last_checked_parent}")
-        if out is NOT_SET and default is not UNSET_ARG:
-            out = default
-        elif out is NOT_SET:
-            msg = (
-                f"Setting '{name}' has not been declared in hierarchy of '{repr(self)}'"
-            )
-            raise ConfigurationError(msg)
+            out = getattr(getattr(self, "Meta", None), name, NOT_SET)
+        if out is NOT_SET:
+            out = getattr(self, f"meta__{name}", NOT_SET)
+        if out is NOT_SET:
+            if default is _REQUIRED:
+                raise IndexError(
+                    f"Setting '{name}' has not been declared before being used"
+                    f" in '{self!r}'"
+                )
+            return default
 
-        if report:
-            return out, _report
-        return out
-
-    def query_cfg_inst(  # pylint: disable=too-many-positional-arguments,too-many-arguments
-        self,
-        name,
-        override=None,
-        default=UNSET_ARG,
-        report=False,
-        raise_on_undeclared=False,
-    ):
-        "Query configuration from instance"
-
-        # if not hasattr(self, f"meta__config__{name}"):
-        if raise_on_undeclared and getattr(self, f"meta__config__{name}", None) is None:
-            msg = (
-                f"Missing 'meta__config__{name}', "
-                f"this option has not been declared {self!r}"
-            )
-            raise MissingMetaError(msg)
-
-        def _query():
-            "Helper to process query"
-
-            query_from = []
-
-            # Fetch from dict override, if provided
-            if isinstance(override, dict):
-                val = override.get(name, NOT_SET)
-                if val is not NOT_SET:
-                    query_from.append(f"dict_override:{name}")
-                    return val, query_from
-
-            # Fetch from self._NAME
-            # Good for initial setup, if write mode is required
-            val = getattr(self, f"_{name}", NOT_SET)
-            if val is not NOT_SET:
-                query_from.append(f"self_attr:_{name}")
-                return val, query_from
-
-            # Python class params
-            # Good for class overrides
-            cls = self
-            if hasattr(cls, "Meta"):
-                val = getattr(cls.Meta, name, NOT_SET)
-                if val is not NOT_SET:
-                    query_from.append(f"self_meta:Meta.{name}")
-                    # print ("SELF CLASS Meta retrieval for: {cls}" , name, val)
-                    return val, query_from
-
-            # Fetch from self.meta__NAME
-            # Python class inherited params (good for defaults)
-            val = getattr(self, f"meta__{name}", NOT_SET)
-            if val is not NOT_SET:
-                query_from.append(f"self_attr:meta__{name}")
-                return val, query_from
-
-            # Return default if set
-            if default is not UNSET_ARG:
-                query_from.append("default_arg")
-                return default, query_from
-
-            # Raise error if not found
-            msg = (
-                f"Setting '{name}' has not been declared before being used"
-                f" in '{repr(self)}', tried to query: {query_from}"
-            )
-            raise IndexError(msg)
-
-        # Return output
-        out, _report = _query()
-
-        # Ensure we always deliver copies
         if isinstance(out, (dict, list)):
             out = copy.copy(out)
-
-        if report:
-            return out, _report
         return out

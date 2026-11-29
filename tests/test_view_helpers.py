@@ -7,10 +7,9 @@ import pytest
 from clak.views.base import (
     DEFAULT_WIDTH_MODE,
     ClakView,
-    merge_view_settings,
     resolve_view_width,
 )
-from clak.views.table import (
+from clak.views.columns import (
     normalize_wrap,
     normalize_wrap_min,
     parse_columns,
@@ -68,7 +67,7 @@ def test_normalize_wrap_and_wrap_min():
 
 
 def test_normalize_sort_columns_accepts_sequence():
-    from clak.views.table import normalize_sort_columns
+    from clak.views.columns import normalize_sort_columns
 
     assert normalize_sort_columns(["name", -1]) == ["name", -1]
     assert normalize_sort_columns("role,-1") == ["role", -1]
@@ -76,7 +75,7 @@ def test_normalize_sort_columns_accepts_sequence():
 
 
 def test_normalize_columns_accepts_sequence():
-    from clak.views.table import normalize_columns
+    from clak.views.columns import normalize_columns
 
     assert normalize_columns(["name", "role"]) == ["name", "role"]
     assert normalize_columns("name,role") == ["name", "role"]
@@ -86,7 +85,7 @@ def test_normalize_columns_accepts_sequence():
 
 def test_merge_view_settings_logs_info_on_override(caplog):
     with caplog.at_level(logging.INFO):
-        merged = merge_view_settings(
+        merged = ClakView.merge_settings(
             {"columns": ["name"]},
             {"columns": ["age"], "add_index": True},
         )
@@ -97,16 +96,10 @@ def test_merge_view_settings_logs_info_on_override(caplog):
 
 def test_merge_view_settings_no_log_when_unset(caplog):
     with caplog.at_level(logging.INFO):
-        merged = merge_view_settings({}, {"columns": ["name"]})
+        merged = ClakView.merge_settings({}, {"columns": ["name"]})
 
     assert merged == {"columns": ["name"]}
     assert "overrides view setting" not in caplog.text
-
-
-def test_clakview_merge_settings_matches_wrapper():
-    existing = {"columns": ["name"], "width": "fit"}
-    cli = {"columns": ["age"]}
-    assert ClakView.merge_settings(existing, cli) == merge_view_settings(existing, cli)
 
 
 def test_resolve_view_width_modes():
@@ -144,3 +137,13 @@ def test_resolve_view_width_modes():
         "fit",
         80,
     )
+
+
+def test_wrap_lines_keeps_breaks_and_indent():
+    from clak.views.base import wrap_lines
+
+    text = "short\n\n  " + "word " * 10 + "\n- item"
+    out = wrap_lines(text, 20).split("\n")
+    assert out[0] == "short" and out[1] == "" and out[-1] == "- item"
+    assert all(len(line) <= 20 for line in out)
+    assert all(line.startswith("  ") for line in out[2:-1])

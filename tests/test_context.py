@@ -3,7 +3,7 @@
 import pytest
 
 from clak import Argument, Command, Parser
-from clak.core.context import ClakContext, CliArgs, PluginStore
+from clak.core.context import ClakContext, CliArgs
 from clak.runtime.settings import ClakSettings
 
 pytestmark = pytest.mark.tags("unit-tests")
@@ -28,7 +28,7 @@ def test_ctx_is_clak_context_with_settings():
     assert ctx.runtime is not None
     assert ctx.facts is not None
     assert ctx.args is not None
-    assert isinstance(ctx.plugins, PluginStore)
+    assert isinstance(ctx.plugins, dict)
     assert isinstance(ctx.data, dict)
     assert isinstance(ctx.args, CliArgs)
     assert "runtime" in ctx.as_kwargs()
@@ -77,3 +77,81 @@ def test_cli_group_receives_unpacked_context_kwargs():
     assert seen["ctx"] is app.ctx
     assert seen["cli_root"] is app
     assert seen["runtime"] is seen["ctx"].runtime
+
+
+def _make_ctx(**over):
+    base = dict(
+        registry={},
+        name="n",
+        app_name="a",
+        app_proc_name=None,
+        cli_self=None,
+        cli_root=None,
+        cli_depth=1,
+        cli_commands=[],
+        args=CliArgs(),
+        runtime=None,
+    )
+    base.update(over)
+    return ClakContext(**base)
+
+
+def test_ctx_constructor_defaults_and_unshared_state():
+    ctx_a, ctx_b = _make_ctx(), _make_ctx()
+    assert ctx_a.cli_first is True
+    assert ctx_a.cli_last is False
+    assert ctx_a.cli_index == 0
+    assert ctx_a.cli_state is None and ctx_a.cli_parent is None
+    ctx_a.cli_parents.append("x")
+    ctx_a.cli_hooks["h"] = 1
+    assert ctx_b.cli_parents == [] and ctx_b.cli_hooks == {}
+    # Same keys as before the dataclass conversion.
+    assert set(ctx_a.as_kwargs()) >= {"registry", "args", "cli_index", "plugins"}
+    assert ctx_a.unknown_attr is None
+
+
+def test_ctx_copies_data_and_plugins():
+    data, plugins = {"k": 1}, {"p": 2}
+    ctx = _make_ctx(data=data, plugins=plugins)
+    assert ctx.data == data and ctx.data is not data
+    assert ctx.plugins == plugins and ctx.plugins is not plugins
+
+
+def test_ctx_argument_name_is_reserved():
+    class App(Parser):
+        ctx = Argument(default="x")
+
+        def cli_run(self, ctx, **_):
+            return None
+
+    with pytest.raises(SystemExit):
+        App(parse=False).dispatch([])
+    with pytest.raises(TypeError, match="reserved"):
+        app = App(parse=False)
+        app.cli_execute({"ctx": "x"})
+
+
+def test_cli_parent_is_parent_of_visited_node():
+    seen = {}
+
+    class Leaf(Parser):
+        def cli_run(self, ctx, **_):
+            seen["leaf"] = ctx.cli_parent
+
+    class Grp(Parser):
+        def cli_group(self, ctx, **_):
+            seen["grp"] = ctx.cli_parent
+
+        leaf = Command(Leaf)
+
+    class App(Parser):
+        def cli_group(self, ctx, **_):
+            seen["root"] = ctx.cli_parent
+
+        grp = Command(Grp)
+
+    app = App(parse=False)
+    app.dispatch(["grp", "leaf"])
+    assert seen["root"] is None
+    assert seen["grp"] is not None and seen["grp"].parent is None
+    assert seen["leaf"] is not None and seen["leaf"] is not seen["grp"]

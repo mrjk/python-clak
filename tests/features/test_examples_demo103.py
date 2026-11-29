@@ -2,12 +2,10 @@
 Test examples from demo103.
 """
 
-import os.path
-
 import pytest
 
 import tests.features.demo_features.demo103_nested as example
-from tests.common import replace_with_placeholders, run_cli_script
+from tests.common import cli_case_ids, replace_with_placeholders, run_cli_script
 
 
 @pytest.fixture
@@ -50,7 +48,11 @@ TEST_PARAMETERS = [
         0,
     ),
     # Test with invalid command
-    (["invalid-command"], "Could not parse command line: __cli_cmd__1", 2),
+    (
+        ["invalid-command"],
+        "Could not parse command line: unknown command 'invalid-command'",
+        2,
+    ),
     # Test command2 without required name
     (["command2"], "the following arguments are required: NAME", 2),
     # Test with debug flag
@@ -61,7 +63,11 @@ TEST_PARAMETERS = [
 
 
 @pytest.mark.tags("examples", "examples-unit")
-@pytest.mark.parametrize("cli_args, expected_output, expected_exit", TEST_PARAMETERS)
+@pytest.mark.parametrize(
+    "cli_args, expected_output, expected_exit",
+    TEST_PARAMETERS,
+    ids=cli_case_ids(TEST_PARAMETERS),
+)
 def test_demo103_nested_cli(
     demo103_app, capsys, cli_args, expected_output, expected_exit
 ):
@@ -72,25 +78,29 @@ def test_demo103_nested_cli(
         demo103_app.dispatch(cli_args)
     except SystemExit as e:
         exit_code = e.code
-    except Exception as e:
+    except Exception:
         exit_code = -1
 
     captured = capsys.readouterr()
     output = captured.out + captured.err
 
     # Verify the output contains expected string
-    assert (
-        expected_output in output
-    ), f"Expected '{expected_output}' in output, but got: {output}"
+    assert expected_output in output, (
+        f"Expected '{expected_output}' in output, but got: {output}"
+    )
 
     # Verify the exit code
-    assert (
-        exit_code == expected_exit
-    ), f"Expected exit code {expected_exit}, but got: {exit_code}"
+    assert exit_code == expected_exit, (
+        f"Expected exit code {expected_exit}, but got: {exit_code}"
+    )
 
 
 @pytest.mark.tags("examples", "examples-regressions")
-@pytest.mark.parametrize("cli_args, expected_output, expected_exit", TEST_PARAMETERS)
+@pytest.mark.parametrize(
+    "cli_args, expected_output, expected_exit",
+    TEST_PARAMETERS,
+    ids=cli_case_ids(TEST_PARAMETERS),
+)
 def test_demo103_nested_cli_regression(
     demo103_app, capsys, data_regression, cli_args, expected_output, expected_exit
 ):
@@ -121,7 +131,11 @@ def test_demo103_nested_cli_regression(
 
 
 @pytest.mark.tags("examples", "examples-regressions-cli")
-@pytest.mark.parametrize("cli_args, expected_output, expected_exit", TEST_PARAMETERS)
+@pytest.mark.parametrize(
+    "cli_args, expected_output, expected_exit",
+    TEST_PARAMETERS,
+    ids=cli_case_ids(TEST_PARAMETERS),
+)
 def test_demo103_basic_minimal_script_regression(
     capsys, data_regression, cli_args, demo103_file, expected_output, expected_exit
 ):

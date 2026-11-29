@@ -1,15 +1,15 @@
 ---
 # https://taskfile.dev
 #
-# Python tools live in the Poetry env. Always invoke them via `poetry run`
+# Python tools live in the uv-managed .venv. Always invoke them via `uv run`
 # so `task …` works without activating .venv (and without relying on Task
 # PATH templating, which varies by Task version).
 
 version: '3'
 
 vars:
-  # Prefix for project Python tooling (black, pytest, …)
-  PY: poetry run
+  # Prefix for project Python tooling (ruff, ty, pytest, …)
+  PY: uv run
 
 includes:
   docs:
@@ -34,63 +34,104 @@ tasks:
       - bash ./scripts/clean_workspace.sh
 
   setup:
-    desc: Bootstrap mise tools and project .venv (poetry install --with dev,docs)
+    desc: "Bootstrap mise tools and project .venv (uv sync, dev + docs groups)"
     cmds:
       - bash ./scripts/setup_workspace.sh
 
   # Publish and release
   # =============
 
+  # Releases use commitizen ([tool.commitizen] in pyproject.toml):
+  # version bump (pyproject.toml + uv.lock), CHANGELOG.md section, commit, tag.
+  # See docs/content/about/release.md
+
   release:
-    desc: "Bump stable version, commit, and tag (default: patch)"
+    desc: "Stable release on main: bump (from commits), changelog, commit, tag"
+    preconditions:
+      - sh: 'case "$(git rev-parse --abbrev-ref HEAD)" in main|master) ;; *) exit 1 ;; esac'
+        msg: "Stable releases must be made from main/master"
+      - sh: '! grep -q "^## Unreleased" CHANGELOG.md'
+        msg: "CHANGELOG.md has '## Unreleased' (--changelog would replace it); see release docs"
     cmds:
-      - bash ./scripts/release.sh {{.CLI_ARGS | default "patch"}}
+      - uv run cz bump --changelog --yes {{.CLI_ARGS}}
 
   release-show:
-    desc: "Dry-run stable release (default: patch)"
+    desc: "Dry-run stable release"
     cmds:
-      - bash ./scripts/release.sh --dry-run {{.CLI_ARGS | default "patch"}}
+      - uv run cz bump --dry-run --changelog --yes {{.CLI_ARGS}}
 
   pre-release:
-    desc: Bump pre-release version, commit, and tag
+    desc: "Pre-release off main: bump, changelog, commit, tag (phase: alpha|beta|rc, default alpha)"
+    preconditions:
+      - sh: 'case "$(git rev-parse --abbrev-ref HEAD)" in main|master) exit 1 ;; esac'
+        msg: "Pre-releases cannot be made from main/master (use develop)"
+      - sh: '! grep -q "^## Unreleased" CHANGELOG.md'
+        msg: "CHANGELOG.md has '## Unreleased' (--changelog would replace it); see release docs"
     cmds:
-      - bash ./scripts/release.sh prerelease {{.CLI_ARGS}}
+      - uv run cz bump --changelog --yes --prerelease {{.CLI_ARGS | default "alpha"}}
 
   pre-release-show:
-    desc: Dry-run pre-release bump
+    desc: "Dry-run pre-release (phase: alpha|beta|rc, default alpha)"
     cmds:
-      - bash ./scripts/release.sh --dry-run prerelease {{.CLI_ARGS}}
+      - uv run cz bump --dry-run --changelog --yes --prerelease {{.CLI_ARGS | default "alpha"}}
+
+  changelog-show:
+    desc: "Preview the changelog entries of unreleased commits"
+    cmds:
+      - uv run cz changelog --dry-run
+
+  release-push:
+    desc: "Push the release commit and its tag (CI publishes to PyPI on v* tags)"
+    cmds:
+      - git push --follow-tags
+
+  hooks-install:
+    desc: "Install a commit-msg git hook that checks the commit message format (cz check)"
+    cmds:
+      - |
+        hook="$(git rev-parse --git-path hooks)/commit-msg"
+        printf '#!/bin/sh\nexec uv run cz check --allow-abort --commit-msg-file "$1"\n' > "$hook"
+        chmod +x "$hook"
+        echo "Installed $hook"
 
   publish_pypi_test:
     desc: Publish package on test.pypi.org
     cmds:
-      - poetry config repositories.testpypi https://test.pypi.org/legacy/
-      - poetry build
-      - poetry publish -r testpypi
+      - rm -rf dist/release
+      - uv build --out-dir dist/release
+      # Token: UV_PUBLISH_TOKEN (TestPyPI token)
+      - uv publish --index testpypi dist/release/*
 
   publish_pypi:
     desc: Publish package on pypi.org
     cmds:
-      - poetry build
-      - poetry publish
+      - rm -rf dist/release
+      - uv build --out-dir dist/release
+      # Token: UV_PUBLISH_TOKEN (PyPI token)
+      - uv publish dist/release/*
 
 
   # Fix
   # =============
 
+  fix:
+    desc: Fix everything that can be fixed automatically
+    cmds:
+      - task: fix_lint
+
   fix_lint:
     desc: fix all what can be fixed
     cmds:
-      - "{{.PY}} isort --profile black --overwrite-in-place $(git ls-files | grep '\\.py$')"
-      - "{{.PY}} black $(git ls-files | grep '\\.py$')"
+      - "{{.PY}} ruff check --fix ."
+      - "{{.PY}} ruff format ."
       - "{{.PY}} pymarkdownlnt fix $( git ls-files | grep '\\.md$' | grep -v 'docs/' )"
 
   test_lint:
     desc: show what can be improved
     cmds:
-      - "{{.PY}} isort --profile black $(git ls-files | grep '\\.py$')"
-      - "{{.PY}} black --check $(git ls-files | grep '\\.py$')"
-      - "{{.PY}} pylint $(git ls-files | grep '\\.py$' | grep clak/)"
+      - "{{.PY}} ruff check ."
+      - "{{.PY}} ruff format --check ."
+      - "{{.PY}} ty check --exit-zero-on-warning"
 
   test_lint_full:
     desc: run all linting tests
@@ -129,7 +170,7 @@ tasks:
     desc: Fix regressions
     preconditions:
       - sh: '{{.PY}} python -c "import pytest_tagging"'
-        msg: "Incomplete Poetry env (pytest-tagging missing). Run: task setup"
+        msg: "Incomplete uv env (pytest-tagging missing). Run: task setup"
     cmds:
       - "{{.PY}} pytest tests/ --force-regen"
 
@@ -140,7 +181,7 @@ tasks:
     once: true
     preconditions:
       - sh: '{{.PY}} python -c "import pytest_tagging"'
-        msg: "Incomplete Poetry env (pytest-tagging missing). Run: task setup"
+        msg: "Incomplete uv env (pytest-tagging missing). Run: task setup"
     cmds:
       - "{{.PY}} pytest tests/ -vv --cov=clak --cov-report term-missing --tags unit-tests examples-unit"
 
@@ -153,12 +194,12 @@ tasks:
       CLAK_COLORS: false
     preconditions:
       - sh: '{{.PY}} python -c "import pytest_tagging"'
-        msg: "Incomplete Poetry env (pytest-tagging missing). Run: task setup"
+        msg: "Incomplete uv env (pytest-tagging missing). Run: task setup"
     cmds:
       - "{{.PY}} pytest tests/ --tags examples-regressions examples-regressions-cli"
 
   test_matrix:
-    desc: Run pytest matrix (3.10–3.14) via mise + isolated .venvs
+    desc: Run pytest matrix (3.10–3.13) via mise + isolated .venvs
     cmds:
       - bash ./scripts/run_python_matrix.sh
 

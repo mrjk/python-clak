@@ -44,7 +44,11 @@ markdown_extensions:
   - attr_list
   - admonition
   - pymdownx.details
-  - pymdownx.superfences
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
   - pymdownx.tasklist:
       custom_checkbox: true
   - pymdownx.highlight:
@@ -99,25 +103,4 @@ validation:
     not_found: ignore
     absolute_links: ignore
 
-nav:
-  - Home: index.md
-  - ... | quickstart/*
-  - ... | guides/*
-  - ... | docs/*
-
-  - Reference:
-      - ... | api/*
-      - AI:
-          - Primer: ai/primer.md
-          - Reference: ai/reference.md
-      - Architecture:
-          - Overview: architecture/list.md
-          - ... | architecture/*
-
-  - About:
-      - Contributing: project/CONTRIBUTING.md
-      - Development setup: project/setup.md
-      - Roadmap: project/roadmap.md
-      - Release: project/release.md
-      - Code of Conduct: project/CODE_OF_CONDUCT.md
-      - License: project/license.md
+# Navigation order lives in content/.pages (awesome-pages).

@@ -1,5 +1,6 @@
-"""Smoke tests: old deep import paths stay compatible after package reorg."""
+"""Package layout: public surface, removed legacy paths, ui portability."""
 
+import importlib
 from importlib.metadata import version
 
 import pytest
@@ -16,51 +17,95 @@ def test_version_matches_package_metadata():
     assert dist_version != "0.0.0"
 
 
-def test_compat_core_reexports():
-    from clak import Parser as TopParser
-    from clak.argparse_ import OPTIONAL, SUPPRESS
-    from clak.core.parser import Parser as CoreParser
-    from clak.descriptors import Argument, SubParser
-    from clak.nodes import NOT_SET, Node
-    from clak.parser import Argument as ParserArgument
-    from clak.parser import Parser
-    from clak.plugins import PluginHelpers
-
-    assert Parser is TopParser is CoreParser
-    assert ParserArgument is Argument
-    assert SubParser is not None
-    assert NOT_SET is not None
-    assert Node is not None
-    assert PluginHelpers is not None
-    assert OPTIONAL is not None
-    assert SUPPRESS is not None
-    from clak.core.argp.parser import ArgumentParser as ArgpParser
-
-    assert ArgpParser is not None
+@pytest.mark.parametrize(
+    "module",
+    [
+        "clak.argparse_",
+        "clak.descriptors",
+        "clak.facts",
+        "clak.log_levels",
+        "clak.nodes",
+        "clak.parser",
+        "clak.plugins",
+        "clak.settings",
+        "clak.table_formatter",
+        "clak.views.rich_style",
+        "clak.core.argparse_",
+    ],
+)
+def test_legacy_shim_modules_are_removed(module):
+    with pytest.raises(ModuleNotFoundError):
+        importlib.import_module(module)
 
 
-def test_compat_runtime_reexports():
-    from clak.facts import detect_facts
-    from clak.log_levels import register_clak_log_levels
-    from clak.runtime import ClakSettings, detect_runtime
-    from clak.runtime.facts import detect_facts as DetectFactsNew
-    from clak.runtime.runtime import detect_runtime as DetectRuntimeNew
-    from clak.settings import CLAK_DEBUG, resolve_log_colors
-
-    assert detect_runtime is DetectRuntimeNew
-    assert detect_facts is DetectFactsNew
-    assert callable(resolve_log_colors)
-    assert CLAK_DEBUG is not None
-    assert callable(register_clak_log_levels)
-    assert ClakSettings.from_env().colors in (True, False)
+def test_legacy_aliases_are_removed():
+    for name in ("ArgumentParser", "SubCommand", "Cmd"):
+        assert not hasattr(clak, name)
+    assert clak.Command is clak.SubParser
 
 
-def test_compat_views_reexports():
-    from clak.table_formatter import TableListFormatter, TableShowFormatter
-    from clak.views import ListView, ShowView
-    from clak.views.table_formatter import TableListFormatter as NewListFmt
+def test_ui_package_is_portable():
+    """clak.ui must stay copy-pasteable: no import of the rest of clak."""
+    import ast
+    from pathlib import Path
 
-    assert TableListFormatter is NewListFmt
-    assert ShowView is not None
-    assert ListView is not None
-    assert TableShowFormatter is not None
+    ui_dir = Path(clak.__file__).parent / "ui"
+    for path in ui_dir.glob("*.py"):
+        for node in ast.walk(ast.parse(path.read_text())):
+            if isinstance(node, ast.ImportFrom):
+                assert not (node.module or "").startswith("clak"), path
+                assert node.level >= 1 or node.module in {
+                    "__future__",
+                    "typing",
+                    "dataclasses",
+                    "itertools",
+                    "os",
+                    "sys",
+                    "threading",
+                    "time",
+                    "re",
+                    "collections.abc",
+                }, (path, node.module)
+            elif isinstance(node, ast.Import):
+                assert not any(a.name.startswith("clak") for a in node.names), path
+
+
+def test_core_does_not_import_views_or_comp_at_module_level():
+    """clak.core stays the bottom layer: views/comp only via lazy imports."""
+    import ast
+    from pathlib import Path
+
+    core_dir = Path(clak.__file__).parent / "core"
+    for path in core_dir.rglob("*.py"):
+        for node in ast.parse(path.read_text()).body:
+            if isinstance(node, ast.ImportFrom) and node.module:
+                assert not node.module.startswith(("clak.views", "clak.comp")), (
+                    path,
+                    node.module,
+                )
+
+
+def test_optional_components_are_imported_lazily():
+    """``import clak`` must not pull the heavy optional components."""
+    import subprocess
+    import sys
+
+    code = (
+        "import sys, clak\n"
+        "heavy = [m for m in ('clak.comp.api', 'clak.comp.logging', 'logging.config')"
+        " if m in sys.modules]\n"
+        "assert not heavy, heavy\n"
+        "assert clak.LoggingOptMixin.__module__ == 'clak.comp.logging'\n"
+        "assert 'clak.comp.logging' in sys.modules\n"
+    )
+    subprocess.run([sys.executable, "-c", code], check=True)
+
+
+def test_lazy_exports_resolve_and_unknown_names_raise():
+    import clak.comp
+
+    for name in clak.__all__:
+        assert getattr(clak, name) is not None
+    assert clak.comp.ui_session is not None
+    assert not hasattr(clak, "NoSuchThing")
+    assert not hasattr(clak.comp, "NoSuchThing")

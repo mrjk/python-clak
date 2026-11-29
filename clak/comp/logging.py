@@ -45,7 +45,7 @@ Example:
             self.logger.warning("Hello World - Self")
             self.logger.error("Hello World - Self")
 
-            
+
 Without log_prefix set (by default):
 ```
  WARNING myapp.cli                 Hello World - App
@@ -68,14 +68,15 @@ With log_prefix set:
 import argparse
 import logging
 import logging.config
-import os
 from types import SimpleNamespace
 
-from clak.common import to_boolean
+from clak._optional import optional
+from clak.common import env_bool
+from clak.core._dispatch import TRACE_FLAG
 from clak.core.descriptors import Argument, MetaSetting
-from clak.core.plugins import PluginHelpers
 from clak.exception import ClakAppError
 from clak.runtime.log_levels import register_clak_log_levels
+from clak.runtime.settings import CLAK_LOG_COLORS_ENV as DEFAULT_LOG_COLORS_ENV
 from clak.runtime.settings import (
     LOG_FORMAT,
     ClakSettings,
@@ -83,19 +84,16 @@ from clak.runtime.settings import (
     resolve_log_colors,
 )
 
-DEFAULT_LOG_COLORS_ENV = "CLAK_LOG_COLORS"
 
-# pylint: disable=invalid-name
-coloredlogs = None
-if ClakSettings.current().colors:
-    try:
-        import coloredlogs  # type: ignore
-    except ImportError:
-        pass
+def _coloredlogs():
+    """coloredlogs module with Clak styles applied, or None."""
+    if not ClakSettings.current().colors:
+        return None
+    module = optional("coloredlogs")
+    if module is not None:
+        apply_coloredlogs_defaults(module)
+    return module
 
-
-if coloredlogs:
-    apply_coloredlogs_defaults(coloredlogs)
 
 register_clak_log_levels()
 
@@ -141,7 +139,7 @@ def get_app_logger(
     # Settings
     fclass = "logging.Formatter"
     formatter_kwargs = {}
-    if colors and coloredlogs:
+    if colors and _coloredlogs():
         # Require coloredlogs
         fclass = "coloredlogs.ColoredFormatter"
         if level_styles is not None:
@@ -212,7 +210,14 @@ def get_app_logger(
     logging.config.dictConfig(logging_config)
 
 
-class LoggingOptMixin(PluginHelpers):
+def _log_colors_env(node) -> str:
+    """Env var name read for ``--log-colors`` (``Meta.log_colors_env``)."""
+    return (
+        node.query_cfg_parents("log_colors_env", default=None) or DEFAULT_LOG_COLORS_ENV
+    )
+
+
+class LoggingOptMixin:
     "Logging options support"
 
     verbosity = Argument(
@@ -231,7 +236,7 @@ class LoggingOptMixin(PluginHelpers):
     )
 
     app_trace_mode = Argument(
-        "--trace",
+        TRACE_FLAG,
         default=False,
         action=argparse.BooleanOptionalAction,
         help="Enable trace logging on errors",
@@ -278,28 +283,15 @@ class LoggingOptMixin(PluginHelpers):
 
     logger = None
 
-    def add_arguments(self, arguments: dict = None):
-        """Format ``--log-colors`` help with ``Meta.log_colors_env``, then register."""
-        if arguments is None:
-            arguments = getattr(self, "meta__arguments_dict", None)
-        arguments = dict(arguments or {})
-        env_name = self.query_cfg_parents(
-            "log_colors_env", default=DEFAULT_LOG_COLORS_ENV, include_self=True
-        )
-        if not env_name:
-            env_name = DEFAULT_LOG_COLORS_ENV
-
-        template = getattr(type(self), "log_colors", None)
-        if isinstance(template, Argument) and "log_colors" not in arguments:
-            kwargs = dict(template.kwargs)
-            help_text = kwargs.get("help")
+    def _prepare_argument(self, key: str, arg: Argument) -> Argument:
+        """Format ``--log-colors`` help with ``Meta.log_colors_env``."""
+        arg = super()._prepare_argument(key, arg)
+        if key == "log_colors":
+            help_text = arg.kwargs.get("help")
             if isinstance(help_text, str) and "{log_colors_env}" in help_text:
-                kwargs["help"] = help_text.format(log_colors_env=env_name)
-            arg = Argument(*template.args, **kwargs)
-            arg.destination = "log_colors"
-            arguments["log_colors"] = arg
-
-        return super().add_arguments(arguments)
+                env_name = _log_colors_env(self)
+                arg = arg.with_kwargs(help=help_text.format(log_colors_env=env_name))
+        return arg
 
     @staticmethod
     def _log_level(value):
@@ -309,7 +301,6 @@ class LoggingOptMixin(PluginHelpers):
         if not isinstance(value, str):
             raise TypeError(f"Log level must be a string or integer, got {type(value)}")
         # logging has no public name→level map on all supported Pythons.
-        # pylint: disable-next=protected-access
         name_to_level = logging._nameToLevel
         level = name_to_level.get(value.upper())
         if level is None:
@@ -362,10 +353,9 @@ class LoggingOptMixin(PluginHelpers):
     def select_user_config(self, user_config, req=0):
         "Select user config from requested level"
         max_level = len(user_config) - 1
-        if not isinstance(req, int) or req < 0 or req > max_level:
-            raise ClakAppError(
-                f"Verbosity must be between 0 and {max_level}, got {req}"
-            )
+        if not isinstance(req, int) or req < 0:
+            raise ClakAppError(f"Verbosity must be a non-negative integer, got {req!r}")
+        req = min(req, max_level)  # extra -v beyond the last tier: stay at max
 
         req_config = {}
         for idx, logger_config in enumerate(user_config):
@@ -381,46 +371,27 @@ class LoggingOptMixin(PluginHelpers):
             level=req,
         )
 
-    def cli_hook__logging(  # pylint: disable=too-many-locals,too-many-branches,too-many-statements
-        self, instance, ctx, **_
-    ):
+    def cli_hook__logging(self, instance, ctx, **_):
         "Inject or create logger into instance"
 
         logger.debug("Load Logging hook for %s", instance)
 
-        log_prefix = self.query_cfg_parents(
-            "log_prefix", default=None, include_self=True
-        )
-        log_suffix = self.query_cfg_parents(
-            "log_suffix", default=None, include_self=True
-        )
+        # Read config from the walked node so a subcommand's Meta wins.
+        log_prefix = instance.query_cfg_parents("log_prefix", default=None)
+        log_suffix = instance.query_cfg_parents("log_suffix", default=None)
 
         if ctx.cli_first:
-            log_levels = self.query_cfg_parents(
-                "log_levels", default=None, include_self=True
-            )
-            log_silent = self.query_cfg_parents(
-                "log_silent", default=None, include_self=True
-            )
-            log_default_level = self.query_cfg_parents(
-                "log_default_level", default=DEFAULT_LOG_LEVEL, include_self=True
+            log_levels = instance.query_cfg_parents("log_levels", default=None)
+            log_silent = instance.query_cfg_parents("log_silent", default=None)
+            log_default_level = instance.query_cfg_parents(
+                "log_default_level", default=DEFAULT_LOG_LEVEL
             )
             if log_default_level is None:
                 log_default_level = DEFAULT_LOG_LEVEL
             log_verbosity = ctx.args.verbosity
-            log_colors_env = self.query_cfg_parents(
-                "log_colors_env",
-                default=DEFAULT_LOG_COLORS_ENV,
-                include_self=True,
-            )
-            if not log_colors_env:
-                log_colors_env = DEFAULT_LOG_COLORS_ENV
-            raw_log_colors = os.environ.get(log_colors_env)
-            env_log_colors = (
-                to_boolean(raw_log_colors) if raw_log_colors is not None else None
-            )
             log_colors = resolve_log_colors(
-                ctx.args.get("log_colors"), env_value=env_log_colors
+                ctx.args.get("log_colors"),
+                env_value=env_bool(_log_colors_env(instance)),
             )
 
             log_silent = log_silent or []
@@ -491,16 +462,3 @@ class LoggingOptMixin(PluginHelpers):
                 "log_suffix": suffix,
             }
         )
-
-    def test_logger(self, instance: object | None = None) -> None:
-        """Test the logger by sending test messages at different log levels.
-
-        Args:
-            instance: The instance to test logging for. If None, uses self.
-        """
-        instance = instance if instance else self
-        instance.logger.debug("Test logger with DEBUG")
-        instance.logger.info("Test logger with INFO")
-        instance.logger.warning("Test logger with WARNING")
-        instance.logger.error("Test logger with ERROR")
-        instance.logger.critical("Test logger with CRITICAL")

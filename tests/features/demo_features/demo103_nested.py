@@ -3,7 +3,7 @@
 """
 This is a demo of a main application with two subcommands. This example illustrates how to define subcommands.
 
-Purpose: 
+Purpose:
   -Illustrate 2 level subcommands
 """
 
@@ -16,7 +16,7 @@ class AppCommand1(Parser):
     force = Argument("--force", "-f", action="store_true", help="Force")
 
     def cli_run(self, force=None, **_):
-        print(f"Run Command 1: Hello")
+        print("Run Command 1: Hello")
 
 
 class AppCommand2(Parser):
@@ -51,6 +51,5 @@ class AppMain(Parser):
 
 
 if __name__ == "__main__":
-
     # Instanciate your app, parse command line and run appropiate command.
     AppMain()

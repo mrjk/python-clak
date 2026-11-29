@@ -3,12 +3,12 @@
 """
 This is a single level application with multiple arguments. It illustrates basic argparse usages.
 
-Purpose: 
+Purpose:
   - Illustrate argparse usage
 
 """
 
-from clak import Argument, Command, Parser
+from clak import Argument, Parser
 
 
 class AppMain(Parser):

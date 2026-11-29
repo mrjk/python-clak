@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import argparse
-from gettext import gettext as _
+import difflib
+from typing import Any
 
+from clak.core.argp import errors
+from clak.core.argp.actions import SubParsersAction
 from clak.core.argp.capabilities import ArgparseCapabilities
-from clak.core.argp.errors import ErrorRenderer
 
 
 class ArgumentParser(argparse.ArgumentParser):
@@ -23,7 +25,6 @@ class ArgumentParser(argparse.ArgumentParser):
         clak_instance=None,
         parse_intermixed=True,
         capabilities=None,
-        error_renderer=None,
         **kwargs,
     ):
         self.capabilities = capabilities or ArgparseCapabilities.detect()
@@ -32,11 +33,36 @@ class ArgumentParser(argparse.ArgumentParser):
         else:
             kwargs.pop("color", None)
         super().__init__(*args, **kwargs)
-        self.clak_instance = clak_instance
-        self.parse_intermixed = parse_intermixed
+        self._usage_before_intermixed: Any = None
+        self.clak_instance: Any = clak_instance
+        self.parse_intermixed: bool = parse_intermixed
         self._intermixed_reentrant = False
-        self.clak_help_renderer = None
-        self.error_renderer = error_renderer or ErrorRenderer()
+        self.clak_help_renderer: Any = None
+        self._validating_action = False
+
+    @property
+    def clak_usage(self) -> str | None:
+        """User-provided usage; argparse < 3.12 overwrites ``usage`` while
+        parsing intermixed args (so ``-h`` there would see its own text)."""
+        saved = self._usage_before_intermixed
+        return self.usage if saved is None else saved[0]
+
+    def add_argument(self, *args, **kwargs):
+        # argparse builds a HelpFormatter per call only to validate the
+        # metavar; skip its terminal-size lookup (a syscall) in that case.
+        self._validating_action = True
+        try:
+            return super().add_argument(*args, **kwargs)
+        finally:
+            self._validating_action = False
+
+    def _get_formatter(self):
+        if self._validating_action:
+            try:
+                return self.formatter_class(prog=self.prog, width=80)
+            except TypeError:  # custom formatter without a ``width`` option
+                pass
+        return super()._get_formatter()
 
     def format_help(self):
         renderer = self.clak_help_renderer
@@ -52,9 +78,36 @@ class ArgumentParser(argparse.ArgumentParser):
         raise err
 
     def _check_value(self, action, value):
+        if isinstance(action, SubParsersAction):
+            self._check_command(action, value)
+            return
         if action.choices is not None and value not in action.choices:
-            msg = self.error_renderer.invalid_choice_message(value, action.choices)
+            msg = errors.invalid_choice_message(value, action.choices)
             raise argparse.ArgumentError(action, msg)
+
+    def _check_command(self, action, value):
+        """Validate a subcommand name; the action expands a unique prefix.
+
+        Errors use ``ArgumentError(None, ...)`` so the internal
+        ``__cli_cmd__N`` dest never reaches the user.
+        """
+        if action.resolve(value) is not None:
+            return
+        names = action.command_names()
+        if action.allow_abbrev:
+            matches = action.prefix_matches(value) if value else []
+            if len(matches) > 1:
+                raise argparse.ArgumentError(
+                    None, errors.ambiguous_command_message(value, matches)
+                )
+        suggestions = [name for name in names if value and name.startswith(value)]
+        for name in difflib.get_close_matches(value, names, n=3, cutoff=0.75):
+            if name not in suggestions:
+                suggestions.append(name)
+        raise argparse.ArgumentError(
+            None,
+            errors.unknown_command_message(value, names, suggestions[:3]),
+        )
 
     def _supports_intermixed(self):
         """True when argparse intermixed parse can run on this parser.
@@ -82,10 +135,12 @@ class ArgumentParser(argparse.ArgumentParser):
         try:
             if self._use_intermixed():
                 self._intermixed_reentrant = True
+                self._usage_before_intermixed = (self.usage,)
                 try:
                     return super().parse_known_intermixed_args(args, namespace)
                 finally:
                     self._intermixed_reentrant = False
+                    self._usage_before_intermixed = None
             return super().parse_known_args(args, namespace)
         except argparse.ArgumentError as err:
             if getattr(err, "clak_parser", None) is None:
@@ -95,7 +150,7 @@ class ArgumentParser(argparse.ArgumentParser):
     def parse_args(self, args=None, namespace=None):
         parsed, argv = self.parse_known_args(args, namespace)
         if argv:
-            msg = _("unrecognized arguments: %s") % " ".join(argv)
+            msg = errors.unrecognized_arguments_message(argv)
             if self.exit_on_error:
                 self.error(msg)
             err = argparse.ArgumentError(None, msg)
@@ -103,7 +158,3 @@ class ArgumentParser(argparse.ArgumentParser):
             err.clak_parser = getattr(leaf, "parser", None) or self
             raise err
         return parsed
-
-
-# Compatibility name used by ParserNode and older imports.
-ArgumentParserPlus = ArgumentParser

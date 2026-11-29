@@ -52,7 +52,7 @@ def make_rich_console(rich_console, *, width=None, theme=None):
     *theme* is a style dict or a Rich ``Theme``. Default is markdown code
     fg styles.
     """
-    from rich.theme import Theme  # pylint: disable=import-outside-toplevel
+    from rich.theme import Theme
 
     if theme is None:
         resolved_theme = Theme(_MARKDOWN_FG_STYLES)
@@ -79,7 +79,7 @@ def render_markup_text(text: str) -> str:
     """Render Rich markup to ANSI, or return *text* unchanged when Rich is off."""
     if not text or not color_backend_uses_rich():
         return text
-    import rich.console as rich_console  # pylint: disable=import-outside-toplevel
+    import rich.console as rich_console
 
     console = make_rich_console(rich_console)
     with console.capture() as capture:

@@ -1,0 +1,11 @@
+cli_args:
+- command1
+- --help
+exit_code: 0
+output: "usage: demo107_docstring_meta.py command1 [-h] [--source SOURCE] [--force]\n\
+  \                                          [PARENT OPTIONS]\n\nCommand 1, which\
+  \ do something with a source\n\noptions:\n  -h, --help                  show this\
+  \ help message and exit\n  --source SOURCE, -s SOURCE  Source path (default: None)\n\
+  \  --force, -f                 Force (default: False)\n\nmore help:\n  --help-parent\
+  \  parent options (2): --debug, --config\n  --help-all     Show every option, all\
+  \ sections\n\nAnother epilog for this child command.\n"

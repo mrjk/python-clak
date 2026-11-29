@@ -31,7 +31,10 @@ class AppMain(Parser):
 
     # List of remaining arguments
     aliases = Argument(
-        "ALIAS", nargs="*", default=["Bond", "agent 007"], help="Aliases"  # (8)!
+        "ALIAS",
+        nargs="*",
+        default=["Bond", "agent 007"],
+        help="Aliases",  # (8)!
     )
 
     def cli_run(  # (9)!

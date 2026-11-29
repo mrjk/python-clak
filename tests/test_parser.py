@@ -10,16 +10,14 @@ This module contains test cases for the parser functionality including:
 
 import argparse
 import logging
-import os
 import sys
-from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
 
-from clak import Arg, Argument, Command, Opt, Parser, ParserNode, SubParser
-from clak.core.descriptors import FormatEnv, first_doc_line, prepare_docstring
-from clak.exception import ClakError, ClakParseError, ClakUserError
+from clak import Arg, Argument, Command, Opt, Parser, ParserNode
+from clak.core.descriptors import first_doc_line, prepare_docstring
+from clak.exception import ClakUserError
 
 pytestmark = pytest.mark.tags("unit-tests")
 
@@ -76,17 +74,14 @@ def test_argument_flag_helpers():
     assert extra["option_group"] == "parent options"
 
 
-def test_parser_owns_dispatcher_and_terminator():
-    """ParserNode composes Dispatcher / Terminator instead of mixins."""
+def test_parser_owns_dispatcher():
+    """ParserNode composes a Dispatcher instead of mixins."""
     from clak.core._dispatch import Dispatcher
-    from clak.core._exception import Terminator
 
     parser = ParserNode()
     assert isinstance(parser.dispatcher, Dispatcher)
-    assert isinstance(parser.terminator, Terminator)
     assert parser.ctx is None
     assert parser.dispatcher.node is parser
-    assert parser.terminator.node is parser
 
 
 def test_arg_opt_public_import():
@@ -219,7 +214,7 @@ def test_option_group_kwarg_not_passed_to_argparse():
 
     class App(Parser):
         output_format = Argument(
-            "--format", option_group="Output options", help="Format"
+            "--format", option_group="output options", help="Format"
         )
 
         def cli_run(self, **_):
@@ -227,7 +222,7 @@ def test_option_group_kwarg_not_passed_to_argparse():
 
     # Would raise TypeError if option_group leaked into argparse.add_argument
     app = App(parse=False, add_help=True)
-    assert "Output options:" in app.parser.format_help()
+    assert "output options:" in app.help_renderer.format_help(full=True)
     args = app.parse_args(["--format", "x"])
     assert args.output_format == "x"
 
@@ -273,13 +268,13 @@ def test_exclusive_group_nests_under_option_group():
         quiet = Argument(
             "--quiet",
             action="store_true",
-            option_group="Output options",
+            option_group="output options",
             exclusive_group="verbosity",
         )
         verbose = Argument(
             "--verbose",
             action="store_true",
-            option_group="Output options",
+            option_group="output options",
             exclusive_group="verbosity",
         )
 
@@ -288,10 +283,10 @@ def test_exclusive_group_nests_under_option_group():
 
     app = App(parse=False, add_help=True)
     groups = getattr(app.parser, "_clak_argument_groups", {})
-    assert list(groups) == ["Output options"]
-    help_text = app.parser.format_help()
-    assert "Output options:" in help_text
-    output_idx = help_text.index("Output options:")
+    assert list(groups) == ["output options"]
+    help_text = app.help_renderer.format_help(full=True)
+    assert "output options:" in help_text
+    output_idx = help_text.index("output options:")
     assert help_text.index("--quiet", output_idx) > output_idx
     assert help_text.index("--verbose", output_idx) > output_idx
 
@@ -315,7 +310,6 @@ def test_command_group_kwarg_not_passed_to_argparse():
     app = App(parse=False, add_help=True)
     assert "child" in app.parser.format_help()
     app.parse_args(["child"])
-    # pylint: disable=protected-access
     child = app.children["child"]
     assert child.command_group == "base"
 
@@ -349,7 +343,7 @@ def test_basic_subcommand():
     }
     main_parser.add_subcommands()
     # main_parser.__dict__["cli_run"] = run_cmd
-    setattr(main_parser, "cli_run", run_cmd)
+    main_parser.cli_run = run_cmd
 
     try:
         result = main_parser.dispatch([])
@@ -492,7 +486,7 @@ def test_os_error_exit_uses_errno_or_one(monkeypatch):
     """OSError subclasses exit with errno, falling back to 1 when unset."""
 
     parser = ParserNode()
-    monkeypatch.setattr("clak.core.parser.logger.critical", lambda *a, **k: None)
+    monkeypatch.setattr("clak.core._exception.logger.critical", lambda *a, **k: None)
 
     with pytest.raises(SystemExit) as exc:
         parser.clean_terminate(FileNotFoundError(2, "missing"))
@@ -530,8 +524,8 @@ def test_uncaught_error_reports_bug(monkeypatch):
     def _critical(msg, *args, **_kwargs):
         messages.append(msg % args if args else str(msg))
 
-    monkeypatch.setattr("clak.core.parser.logger.critical", _critical)
-    monkeypatch.setattr("clak.core.parser.logger.error", lambda *a, **k: None)
+    monkeypatch.setattr("clak.core._dispatch.logger.critical", _critical)
+    monkeypatch.setattr("clak.core._dispatch.logger.error", lambda *a, **k: None)
 
     parser = ParserNode()
     parser.cli_run = run_cmd
@@ -590,6 +584,54 @@ def test_broken_pipe_during_view_render(caplog, monkeypatch):
     assert "report to the developer" not in caplog.text
 
 
+def test_keyboard_interrupt_exits_130(capsys):
+    """Ctrl+C exits cleanly with code 130 and no traceback."""
+
+    def run_cmd(**_):
+        raise KeyboardInterrupt
+
+    parser = ParserNode()
+    parser.cli_run = run_cmd
+
+    with pytest.raises(SystemExit) as exc:
+        parser.dispatch([])
+    assert exc.value.code == 130
+    err = capsys.readouterr().err
+    assert "Interrupted" in err
+    assert "Traceback" not in err
+
+
+def test_keyboard_interrupt_user_handler_overrides():
+    """A user exception handler takes precedence over the default Ctrl+C exit."""
+
+    def run_cmd(**_):
+        raise KeyboardInterrupt
+
+    parser = ParserNode()
+    parser.cli_run = run_cmd
+
+    with pytest.raises(SystemExit) as exc:
+        parser.clean_terminate(
+            KeyboardInterrupt(), [(KeyboardInterrupt, lambda n, e: 77)]
+        )
+    assert exc.value.code == 77
+
+
+def test_eof_error_exits_1(capsys):
+    """EOFError exits with code 1 and a short message."""
+
+    def run_cmd(**_):
+        raise EOFError
+
+    parser = ParserNode()
+    parser.cli_run = run_cmd
+
+    with pytest.raises(SystemExit) as exc:
+        parser.dispatch([])
+    assert exc.value.code == 1
+    assert "end of input" in capsys.readouterr().err
+
+
 # Utility Function Tests
 def test_first_doc_line():
     """Test first_doc_line function."""
@@ -611,12 +653,16 @@ def test_prepare_docstring():
     assert "With 123" in result
 
 
-def test_format_env():
-    """Test FormatEnv class."""
-    env = FormatEnv({"test": "value"})
-    vars = env.get()
-    assert vars["test"] == "value"
-    assert "type" in vars  # Check default values
+def test_prepare_docstring_self_doc_is_cleaned():
+    """``{self.__doc__}`` is dedented the same way on every Python version."""
+
+    class Obj:
+        """First
+
+        Indented second line"""
+
+    result = prepare_docstring("{self.__doc__}", variables={"self": Obj()})
+    assert result == "First\n\nIndented second line"
 
 
 def _nested_parse_error_app():
@@ -686,7 +732,8 @@ def test_invalid_top_level_command_prints_root_usage(capsys):
     assert rc == 2
     assert "usage:" in output
     assert "{group" in output
-    assert "invalid choice" in output
+    assert "unknown command 'nope'" in output
+    assert "__cli_cmd__" not in output
 
 
 def test_one_level_unknown_flag_prints_root_usage(capsys):
@@ -704,3 +751,33 @@ def test_one_level_unknown_flag_prints_root_usage(capsys):
     assert "usage:" in output
     assert "usage: app" in output
     assert "unrecognized arguments: --nope" in output
+
+
+def test_shared_argument_descriptor_is_not_mutated():
+    """A class-level Argument reused by two parsers keeps its kwargs intact."""
+    shared = Arg("name", help="Name")
+    original = dict(shared.kwargs)
+
+    class AppA(Parser):
+        name = shared
+
+    class AppB(Parser):
+        name = shared
+
+    AppA(parse=False)
+    AppB(parse=False)
+    assert shared.kwargs == original
+
+
+def test_parser_positional_args_are_not_forwarded_to_dispatch(monkeypatch):
+    """Parser(False) means add_help=False, not argv=False."""
+    seen = {}
+
+    class App(Parser):
+        def cli_run(self, **_):
+            seen["ran"] = True
+
+    monkeypatch.setattr(sys, "argv", ["app"])
+    app = App(False)
+    assert app.add_help is False
+    assert seen == {"ran": True}

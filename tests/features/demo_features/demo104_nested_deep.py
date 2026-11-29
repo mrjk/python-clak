@@ -3,7 +3,7 @@
 """
 This is a demo of a main application with two subcommands. This example illustrates how to define subcommands.
 
-Purpose: 
+Purpose:
   - Illustrate many sublevel subcommands
 """
 
@@ -104,6 +104,5 @@ class AppMain(Parser):
 
 
 if __name__ == "__main__":
-
     # Instanciate your app, parse command line and run appropiate command.
     AppMain()

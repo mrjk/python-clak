@@ -26,11 +26,15 @@ def _build_regex_rules() -> list:
         (r"\x1b\[[0-9;]*m", r""),
         # matches "<object at 0xHEXPATTERN>"
         (r"<([^>]+) at 0x[0-9a-fA-F]+>", r"<\1>"),
-        # Fall back for project
-        (r"\S+/python-clak", r"/app/python-clak"),  # matches python-clak/ root project
-        (r"\S+/[^/]*clak[^/]*", r"/app/python-clak"),  # matches *clak*/ root project
+        # Checkout root: first path segment containing "clak" below at least one parent (lazy, so
+        # the inner ``clak/`` package dir is preserved). A repeated ``/python-clak`` segment
+        # (GitHub Actions: ``work/python-clak/python-clak``) is swallowed. Idempotent.
+        (
+            r"""(?:/[^/\s"']+)+?/[^/\s"']*clak[^/\s"']*(?:/python-clak(?=[/\s"']|$))*""",
+            r"/app/python-clak",
+        ),
         # Home overrides
-        (r"/home/[^/]+/", r"/home/user/"),  # matches /home/USER/
+        (r"/home/[^/]+/", r"/home/user/"),  # any home dir
         # Match eceptions lines
         (r"line [0-9]+,", r"line XXX,"),
         # Path rewrite can drop the opening quote: File /app/...py" → File "/app/...py"
@@ -104,3 +108,55 @@ def replace_with_placeholders(input_str: str, regex_rules: list = None) -> str:
         result = re.sub(regex, replace, result)
 
     return result
+
+
+def cli_case_ids(cases) -> list:
+    """Stable pytest ids for ``(cli_args, expected_output, expected_exit)`` cases.
+
+    The id comes from argv only, so regression snapshot names survive edits to
+    the expected text and reordering of cases. Repeated argv gets ``#2``,
+    ``#3``... Raises if two ids would map to the same snapshot file name
+    (pytest-regressions replaces non-word characters with ``_``).
+    """
+    ids = []
+    seen = {}
+    for case in cases:
+        base = " ".join(case[0]) or "no-args"
+        seen[base] = seen.get(base, 0) + 1
+        ids.append(base if seen[base] == 1 else f"{base} #{seen[base]}")
+
+    files = {}
+    for case_id in ids:
+        fname = re.sub(r"\W", "_", case_id)
+        if fname in files:
+            raise ValueError(
+                f"Case ids {files[fname]!r} and {case_id!r} share snapshot name "
+                f"{fname!r}; reword one cli_args"
+            )
+        files[fname] = case_id
+    return ids
+
+
+def use_settings(monkeypatch, **changes):
+    """Override process ClakSettings fields for one test (auto-restored)."""
+    from clak.runtime.settings import (
+        ClakSettings,
+    )
+
+    monkeypatch.setattr(
+        ClakSettings, "_current", ClakSettings.current().replace(**changes)
+    )
+
+
+def block_imports(monkeypatch, *prefixes):
+    """Make ``import <prefix>...`` raise ImportError (simulate a missing extra)."""
+    import builtins
+
+    real_import = builtins.__import__
+
+    def fake_import(name, *args, **kwargs):
+        if name.split(".", 1)[0] in prefixes:
+            raise ImportError(name)
+        return real_import(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "__import__", fake_import)

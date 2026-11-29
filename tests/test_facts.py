@@ -26,14 +26,12 @@ def test_parse_facts_timeout_defaults():
 
 
 def test_detect_facts_is_lazy_shell():
-    from clak.runtime.facts import _UNSET
-
     facts = detect_facts(timeout=-1)
     assert isinstance(facts, FactsInfo)
-    assert facts._hostname is _UNSET  # noqa: SLF001
-    assert facts._fqdn is _UNSET  # noqa: SLF001
-    assert facts._distro is _UNSET  # noqa: SLF001
-    assert facts._identity is _UNSET  # noqa: SLF001
+    assert "hostname" not in facts.__dict__
+    assert "_fqdn_domain" not in facts.__dict__
+    assert "distro" not in facts.__dict__
+    assert "identity" not in facts.__dict__
 
 
 def test_detect_facts_does_not_resolve_until_access(monkeypatch):
@@ -116,7 +114,7 @@ def test_parse_os_release(tmp_path):
     assert data["VERSION_ID"] == "24.0"
 
     facts = detect_facts(timeout=-1)
-    facts._distro = data  # noqa: SLF001
+    facts.__dict__["distro"] = data
     assert facts.distro_id == "manjaro"
     assert facts.distro_like == "arch"
     assert facts.distro_version == "24.0"
@@ -148,3 +146,11 @@ def test_identity_numeric_without_nss_names(monkeypatch):
     # timeout 0 -> names fallback without calling pwd/grp successfully forced
     assert facts.user_name is None
     assert facts.groups == {}
+
+
+def test_run_blocking_returns_at_timeout_without_joining_worker():
+    facts = detect_facts(timeout=0.1)
+    start = time.monotonic()
+    out = facts.run_blocking("slow", lambda: time.sleep(2) or "late", "fallback")
+    assert out == "fallback"
+    assert time.monotonic() - start < 1.0

@@ -1,5 +1,7 @@
 """Tests for Raw, Markdown, and Rst views."""
 
+import sys
+
 import pytest
 
 from clak import Parser
@@ -88,7 +90,7 @@ def test_markdown_view_mixin_format_choices_are_text_only():
         def cli_run(self, **_):
             return MD_SAMPLE
 
-    help_text = App(parse=False, add_help=True).parser.format_help()
+    help_text = App(parse=False, add_help=True).help_renderer.format_help(full=True)
     assert "--format" in help_text
     assert "raw" in help_text
     assert "yaml" not in help_text
@@ -101,15 +103,17 @@ def test_list_view_mixin_format_choices_remain_table():
         def cli_run(self, **_):
             return USERS
 
-    help_text = App(parse=False, add_help=True).parser.format_help()
+    help_text = App(parse=False, add_help=True).help_renderer.format_help(full=True)
     assert "{view,yaml,json,csv}" in help_text or (
         "yaml" in help_text and "json" in help_text and "csv" in help_text
     )
     assert "raw" not in help_text.split("--format")[1].split("\n")[0]
 
 
-def test_markdown_view_renders_with_rich(capsys):
+def test_markdown_view_renders_with_rich(capsys, monkeypatch):
     pytest.importorskip("rich")
+    monkeypatch.delenv("NO_COLOR", raising=False)
+    monkeypatch.setattr(sys.stdout, "isatty", lambda: True)
 
     class App(MarkdownViewMixin, Parser):
         def cli_run(self, **_):
@@ -119,6 +123,19 @@ def test_markdown_view_renders_with_rich(capsys):
     out = capsys.readouterr().out
     assert "Hello" in out
     assert "# Hello" not in out
+
+
+def test_markdown_view_piped_stays_plain_source(capsys):
+    pytest.importorskip("rich")
+
+    class App(MarkdownViewMixin, Parser):
+        def cli_run(self, **_):
+            return MD_SAMPLE
+
+    App(parse=False, add_help=False).dispatch([])
+    out = capsys.readouterr().out
+    assert "\x1b" not in out
+    assert "# Hello" in out
 
 
 def test_markdown_view_backend_none_stays_source(monkeypatch):
@@ -134,7 +151,7 @@ def test_markdown_view_backend_none_stays_source(monkeypatch):
 
 def test_markdown_view_code_is_fg_only():
     pytest.importorskip("rich")
-    rendered = MarkdownView(MD_FENCE_SAMPLE).render(stdout=False)
+    rendered = MarkdownView(MD_FENCE_SAMPLE).render(stdout=False, stdout_tty=True)
     assert "Traefik Web" in rendered
     assert "inline" in rendered
     assert "\x1b[" in rendered
@@ -143,7 +160,9 @@ def test_markdown_view_code_is_fg_only():
 
 def test_markdown_view_monokai_theme_has_no_background_csi():
     pytest.importorskip("rich")
-    rendered = MarkdownView(MD_FENCE_SAMPLE, theme="monokai").render(stdout=False)
+    rendered = MarkdownView(MD_FENCE_SAMPLE, theme="monokai").render(
+        stdout=False, stdout_tty=True
+    )
     assert "\x1b[" in rendered
     assert not _has_background_csi(rendered)
 
@@ -153,6 +172,8 @@ def test_markdown_view_mixin_meta_syntax_theme(monkeypatch, capsys):
     from clak.runtime.rich_style import CLAK_SYNTAX_THEME_ENV, resolve_syntax_theme
 
     monkeypatch.setenv(CLAK_SYNTAX_THEME_ENV, "vim")
+    monkeypatch.delenv("NO_COLOR", raising=False)
+    monkeypatch.setattr(sys.stdout, "isatty", lambda: True)
     seen = {}
     real = resolve_syntax_theme
 
@@ -163,7 +184,6 @@ def test_markdown_view_mixin_meta_syntax_theme(monkeypatch, capsys):
         return result
 
     monkeypatch.setattr("clak.runtime.rich_style.resolve_syntax_theme", _spy)
-    monkeypatch.setattr("clak.views.rich_style.resolve_syntax_theme", _spy)
     monkeypatch.setattr("clak.views.text.resolve_syntax_theme", _spy)
 
     class App(MarkdownViewMixin, Parser):
@@ -236,7 +256,7 @@ def test_markdown_view_missing_rich_raises(monkeypatch):
     monkeypatch.setattr(builtins, "__import__", _fake_import)
 
     with pytest.raises(ClakUserError) as exc:
-        MarkdownView("# hi").render(stdout=False)
+        MarkdownView("# hi").render(stdout=False, stdout_tty=True)
     # Undo block before assertions so pytest-clarity can import rich for diffs
     monkeypatch.undo()
     assert "rich" in str(exc.value.message).lower()

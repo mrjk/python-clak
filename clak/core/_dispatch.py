@@ -1,23 +1,24 @@
 """Parse, dispatch, and execute for ParserNode."""
 
+import argparse
 import logging
 import shlex
 import sys
 import traceback
-from typing import Any, Dict, List, Optional, Union
+from typing import Any
 
 from clak import exception
 from clak.core.argp import format_argument_error
-from clak.core.argparse_ import argparse
 from clak.core.context import ClakContext, CliArgs
-from clak.core.plugins import CLI_HOOK_PREFIX
-from clak.runtime.facts import detect_facts
 from clak.runtime.runtime import detect_runtime
 from clak.runtime.settings import ClakSettings, apply_debug_logging
-from clak.views import ClakView
 
-# Same logger as parser.py so tests can patch clak.core.parser.logger
-logger = logging.getLogger("clak.core.parser")
+logger = logging.getLogger(__name__)
+
+# Trace switch contract shared with LoggingOptMixin (``--trace``): dispatch
+# reads the parsed dest, or sniffs the raw flag when parsing failed.
+TRACE_DEST = "app_trace_mode"
+TRACE_FLAG = "--trace"
 
 
 class Dispatcher:
@@ -28,8 +29,8 @@ class Dispatcher:
         self.ctx = None
 
     def parse_args(
-        self, args: Optional[Union[str, List[str], Dict[str, Any]]] = None
-    ) -> argparse.Namespace:
+        self, args: str | list[str] | dict[str, Any] | None = None
+    ) -> argparse.Namespace | dict[str, Any]:
         """Parse command line arguments.
 
         Args:
@@ -60,9 +61,9 @@ class Dispatcher:
 
         return parser.parse_args(args)
 
-    def dispatch(  # pylint: disable=too-many-branches,too-many-statements,too-many-locals
+    def dispatch(
         self,
-        args: Optional[Union[str, List[str], Dict[str, Any]]] = None,
+        args: str | list[str] | dict[str, Any] | None = None,
         trace: bool = False,
         **_: Any,
     ) -> Any:
@@ -79,13 +80,19 @@ class Dispatcher:
 
         error = None
         try:
-            args = self.parse_args(args)
-            args = args.__dict__
+            parsed = self.parse_args(args)
+            args = parsed if isinstance(parsed, dict) else parsed.__dict__
         except argparse.ArgumentError as err:
+            # Parsing failed: args dict is unavailable, so sniff raw argv
+            raw = args if isinstance(args, list) else sys.argv[1:]
+            if isinstance(raw, list) and TRACE_FLAG in raw:
+                trace = True
             error = exception.ClakParseError(
                 format_argument_error(err),
                 parser=getattr(err, "clak_parser", None),
             )
+        except KeyboardInterrupt as err:
+            error = err
 
         if not error:
             if not isinstance(args, dict):
@@ -94,8 +101,8 @@ class Dispatcher:
                 )
 
             # Check for trace mode
-            if "app_trace_mode" in args:
-                trace = args["app_trace_mode"]
+            if TRACE_DEST in args:
+                trace = args[TRACE_DEST]
             if settings.debug:
                 trace = True
 
@@ -106,35 +113,16 @@ class Dispatcher:
             try:
                 data = self.cli_execute(args=args, settings=settings)
 
-                ctx = self.ctx
-                view_settings = ctx.view_settings if ctx is not None else {}
-                if ctx is not None:
-                    runtime = getattr(ctx, "runtime", None)
-                    if runtime is not None:
-                        view_settings.setdefault("term_width", runtime.term_width)
-                        view_settings.setdefault("stdout_tty", runtime.stdout_tty)
-                    ctx_settings = getattr(ctx, "settings", None)
-                    if ctx_settings is not None:
-                        view_settings.setdefault("clak_colors", ctx_settings.colors)
-                if isinstance(data, ClakView):
-                    render_kwargs = ClakView.merge_settings(
-                        getattr(data, "settings", None), view_settings
-                    )
-                    data.render(**render_kwargs)
-                else:
-                    viewer = cli_leaf.query_cfg_parents("cli_view", default=None)
-                    if isinstance(viewer, type) and issubclass(viewer, ClakView):
-                        viewer = viewer()
-                    if viewer is not None:
-                        if not isinstance(viewer, ClakView):
-                            raise TypeError(
-                                "Meta.cli_view must be a ClakView instance or subclass"
-                            )
-                        viewer.render(data, **view_settings)
+                # Imported here: core does not depend on views at import time.
+                from clak.views.base import render_result
+
+                assert self.ctx is not None  # set by cli_execute
+                render_result(data, cli_leaf, self.ctx.view_settings)
 
                 return data
 
-            except Exception as err:  # pylint: disable=broad-exception-caught
+            except (Exception, KeyboardInterrupt) as err:
+                # KeyboardInterrupt is handled by clean_terminate (rc 130)
                 error = err
 
         if trace is True:
@@ -152,10 +140,10 @@ class Dispatcher:
         logger.critical("Error: %s", error)
         sys.exit(1)
 
-    def cli_execute(  # pylint: disable=too-many-locals,too-many-statements
+    def cli_execute(
         self,
-        args: Optional[Dict[str, Any]] = None,
-        settings: Optional[ClakSettings] = None,
+        args: dict[str, Any] | None = None,
+        settings: ClakSettings | None = None,
     ) -> Any:
         """Execute the command with given arguments.
 
@@ -215,7 +203,6 @@ class Dispatcher:
             cli_commands=cli_command_hier,
             args=CliArgs(**args),
             runtime=detect_runtime(narrow_width=narrow_width),
-            facts=detect_facts(),
             settings=settings,
         )
         self.ctx = ctx
@@ -226,17 +213,9 @@ class Dispatcher:
 
             logger.info("Processing node %d:%s.%s", idx, walk_node, fn_group_name)
 
-            node_hooks = getattr(walk_node, "_cli_hooks", None)
-            if node_hooks is None:
-                node_hooks = {
-                    method: getattr(walk_node, method)
-                    for method in dir(walk_node)
-                    if method.startswith(CLI_HOOK_PREFIX)
-                    and callable(getattr(walk_node, method, None))
-                }
-            hook_list.update(node_hooks)
+            hook_list.update(walk_node._cli_hooks)
 
-            ctx.cli_parent = hierarchy[-2] if len(hierarchy) > 1 else None
+            ctx.cli_parent = hierarchy[idx - 1] if idx > 0 else None
             ctx.cli_parents = hierarchy[:idx]
             ctx.cli_children = dict(walk_node.children)
             ctx.cli_last = last_node
@@ -248,7 +227,6 @@ class Dispatcher:
                 logger.info("Run hook %d:%s.%s", idx, walk_node, hook_name)
                 hook_fn(walk_node, ctx)
 
-            ctx.cli_methods = getattr(walk_node, "cli_methods", {})
             ctx.cli_state = "run_groups"
 
             group_fn = getattr(walk_node, fn_group_name, None)
@@ -256,15 +234,20 @@ class Dispatcher:
                 logger.info(
                     "Group function execute: %d:%s.%s", idx, walk_node, fn_group_name
                 )
-                group_fn(ctx=ctx, **ctx.__dict__)
+                group_fn(ctx=ctx, **ctx.as_kwargs())
 
             ctx.cli_state = "run_exec"
             if last_node is True:
-                run_fn = getattr(walk_node, fn_exec_name, None)
+                run_fn = getattr(walk_node, fn_exec_name)
 
                 logger.info(
                     "Run function execute: %d:%s.%s", idx, walk_node, fn_exec_name
                 )
+                if "ctx" in ctx.args.__dict__:
+                    raise TypeError(
+                        "Argument name 'ctx' is reserved for the execution "
+                        f"context; rename it in {walk_node}"
+                    )
                 ret = run_fn(ctx=ctx, **ctx.args.__dict__)
 
             ctx.cli_first = False

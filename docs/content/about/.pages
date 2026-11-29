@@ -1,0 +1,13 @@
+title: About
+nav:
+  - Project:
+      - Features: features.md
+      - Comparison: comparison.md
+      - Roadmap: roadmap.md
+      - GPL License: license.md
+
+  - Community:
+      - Code of Conduct: CODE_OF_CONDUCT.md
+      - Contributing: CONTRIBUTING.md
+      - Development setup: setup.md
+      - Release: release.md

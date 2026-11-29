@@ -2,7 +2,7 @@
 """
 This is a single level demo of an application with two arguments.
 
-Purpose: 
+Purpose:
   - Show a very basic command line
 """
 

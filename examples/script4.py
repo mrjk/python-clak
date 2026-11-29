@@ -15,22 +15,26 @@ class AppSubAction(Parser):
 # Level 3 commands
 class SubSubCommand2a(AppSubAction):
     "SubSubCommand2a"
+
     args = Argument("ARGS", nargs="+", help="One or more arguments")
 
 
 class SubSubCommand2b(Parser):
     "SubSubCommand2b"
+
     args = Argument("ARGS", nargs="*", help="Zero or more arguments")
 
 
 # Level 2 commands
 class SubCommand1(AppSubAction):
     "SubCommand1"
+
     args = Argument("ARGS", nargs="*", help="Zero or more arguments")
 
 
 class SubCommand2(AppSubAction):
     "SubCommand2"
+
     sub2a = Command(SubSubCommand2a)
     sub2b = Command(SubSubCommand2b)
 
@@ -38,6 +42,7 @@ class SubCommand2(AppSubAction):
 # Level 1 commands
 class AppCommand1(Parser):
     "Command 1, which says hello"
+
     force = Argument("--force", "-f", action="store_true", help="Force")
     name = Argument("NAME", help="Name")
 

@@ -4,14 +4,15 @@ import logging
 import os
 import sys
 
-from clak.common import resolve_bool_option, to_boolean
+from clak._optional import available, install_hint, optional
+from clak.common import env_bool, resolve_bool_option
 from clak.exception import ClakUserError
 from clak.runtime.log_levels import CLAK_CUSTOM_LEVEL_STYLES, register_clak_log_levels
 
 COLOR_BACKENDS = frozenset({"none", "rich", "auto"})
 CLAK_COLOR_BACKEND_ENV = "CLAK_COLOR_BACKEND"
+CLAK_LOG_COLORS_ENV = "CLAK_LOG_COLORS"
 DEFAULT_COLOR_BACKEND = "auto"
-_RICH_INSTALL_HINT = "pip install 'mrjk.clak[markdown]'"
 
 LOG_STYLES = {
     "debug": {"color": "magenta"},
@@ -55,11 +56,7 @@ def resolve_color_backend(value=None) -> str:
 
 
 def _rich_importable() -> bool:
-    try:
-        import rich  # noqa: F401  # pylint: disable=import-outside-toplevel,unused-import
-    except ImportError:
-        return False
-    return True
+    return available("rich")
 
 
 def color_backend_uses_rich(value=None) -> bool:
@@ -72,26 +69,28 @@ def color_backend_uses_rich(value=None) -> bool:
     backend = resolve_color_backend(value)
     if backend == "none":
         return False
-    available = _rich_importable()
+    rich_ok = _rich_importable()
     if backend == "rich":
-        if not available:
+        if not rich_ok:
             raise ClakUserError(
                 "CLAK_COLOR_BACKEND=rich requires the rich package",
-                advice=f"Install with: {_RICH_INSTALL_HINT}",
+                advice=f"Install with: {install_hint('rich')}",
             )
         return True
-    return available
+    return rich_ok
 
 
 class ClakSettings:
     """Process-level debug / color / log-format settings.
 
-    ``from_env()`` reads ``CLAK_*`` at call time. ``current()`` prefers the
-    module aliases (``CLAK_DEBUG``, ``CLAK_COLORS``, ``CLAK_LOG_COLORS``) so
-    tests can still monkeypatch those names.
+    ``from_env()`` reads ``CLAK_*`` at call time. ``current()`` returns the
+    process settings, built once from the environment; ``set_current()``
+    replaces them (tests, embedding apps) and ``replace()`` derives a copy.
     """
 
-    def __init__(  # pylint: disable=too-many-arguments
+    _current: "ClakSettings | None" = None
+
+    def __init__(
         self,
         *,
         debug: bool,
@@ -111,33 +110,38 @@ class ClakSettings:
     @classmethod
     def from_env(cls) -> "ClakSettings":
         """Build settings from the current process environment."""
-        raw_log_colors = os.environ.get("CLAK_LOG_COLORS")
         return cls(
-            debug=to_boolean(os.environ.get("CLAK_DEBUG", False)),
-            colors=to_boolean(os.environ.get("CLAK_COLORS", True)),
+            debug=env_bool("CLAK_DEBUG", False),
+            colors=env_bool("CLAK_COLORS", True),
             color_backend=resolve_color_backend(),
-            log_colors=(
-                to_boolean(raw_log_colors) if raw_log_colors is not None else None
-            ),
+            log_colors=env_bool(CLAK_LOG_COLORS_ENV),
             styles=dict(LOG_STYLES),
             log_format=LOG_FORMAT,
         )
 
     @classmethod
     def current(cls) -> "ClakSettings":
-        """Process defaults; module aliases win so tests can monkeypatch."""
-        return cls(
-            debug=bool(CLAK_DEBUG),
-            colors=bool(CLAK_COLORS),
-            color_backend=resolve_color_backend(),
-            log_colors=CLAK_LOG_COLORS,
-            styles=dict(LOG_STYLES),
-            log_format=LOG_FORMAT,
-        )
+        """Process settings (built from the environment on first use)."""
+        if cls._current is None:
+            cls._current = cls.from_env()
+        return cls._current
+
+    @classmethod
+    def set_current(cls, settings: "ClakSettings | None") -> "ClakSettings | None":
+        """Replace the process settings; None re-reads the env on next use.
+
+        Returns the previous value so callers can restore it.
+        """
+        previous = cls._current
+        cls._current = settings
+        return previous
+
+    def replace(self, **changes) -> "ClakSettings":
+        """Return a copy with *changes* applied (``colors=False``, ...)."""
+        return type(self)(**{**vars(self), **changes})
 
     def apply_debug_logging(self) -> None:
         """Enable debug logging once when ``debug`` is true (not at import)."""
-        # pylint: disable=global-statement
         global _DEBUG_LOGGING_APPLIED
         if _DEBUG_LOGGING_APPLIED or not self.debug:
             return
@@ -145,14 +149,10 @@ class ClakSettings:
 
         register_clak_log_levels()
 
-        if self.colors:
-            try:
-                import coloredlogs  # pylint: disable=import-outside-toplevel
-
-                apply_coloredlogs_defaults(coloredlogs)
-                coloredlogs.install(level="DEBUG")
-            except ImportError:
-                pass
+        coloredlogs = optional("coloredlogs") if self.colors else None
+        if coloredlogs is not None:
+            apply_coloredlogs_defaults(coloredlogs)
+            coloredlogs.install(level="DEBUG")
         else:
             logging.basicConfig(
                 level=logging.DEBUG,
@@ -166,10 +166,33 @@ class ClakSettings:
         )
 
 
-_PROCESS_SETTINGS = ClakSettings.from_env()
-CLAK_DEBUG = _PROCESS_SETTINGS.debug
-CLAK_COLORS = _PROCESS_SETTINGS.colors
-CLAK_LOG_COLORS = _PROCESS_SETTINGS.log_colors
+def colors_enabled(*, clak_colors=None, env=None) -> bool:
+    """Global color kill switches shared by help, logs, views and runtime.
+
+    False when ``NO_COLOR`` is set and non-empty (https://no-color.org) or
+    ``CLAK_COLORS`` is false. *clak_colors* overrides the process
+    ``CLAK_COLORS`` value (e.g. one captured on a dispatch context).
+    Per-surface rules (TTY, explicit flags, backend) build on top.
+    """
+    env = os.environ if env is None else env
+    if env.get("NO_COLOR"):
+        return False
+    if clak_colors is None:
+        clak_colors = ClakSettings.current().colors
+    return bool(clak_colors)
+
+
+def view_colors_enabled(*, stdout_tty, clak_colors=None, env=None) -> bool:
+    """Whether views may emit ANSI: global kill switches and a TTY stdout."""
+    return bool(stdout_tty) and colors_enabled(clak_colors=clak_colors, env=env)
+
+
+def stream_isatty(stream) -> bool:
+    """``stream.isatty()`` that tolerates missing, closed or fake streams."""
+    try:
+        return bool(stream.isatty())
+    except (AttributeError, ValueError, OSError):
+        return False
 
 
 def resolve_log_colors(cli_value=None, stream=None, env_value=_UNSET):
@@ -177,17 +200,18 @@ def resolve_log_colors(cli_value=None, stream=None, env_value=_UNSET):
 
     Precedence:
     1. Explicit CLI ``--log-colors`` / ``--no-log-colors`` (``cli_value`` not None)
-    2. ``env_value`` when not omitted (default: ``CLAK_LOG_COLORS``); ``None`` means unset
-    3. Auto: ``CLAK_COLORS`` and ``stream.isatty()`` (default stream: stderr)
+    2. ``env_value`` when not omitted (default: ``ClakSettings.current().log_colors``,
+       i.e. ``CLAK_LOG_COLORS``); ``None`` means unset
+    3. Auto: :func:`colors_enabled` and ``stream.isatty()`` (default: stderr)
     """
     if stream is None:
         stream = sys.stderr
     if env_value is _UNSET:
-        env_value = CLAK_LOG_COLORS
+        env_value = ClakSettings.current().log_colors
     return resolve_bool_option(
         cli_value,
         env_value=env_value,
-        auto=lambda: bool(CLAK_COLORS) and stream.isatty(),
+        auto=lambda: colors_enabled() and stream_isatty(stream),
     )
 
 

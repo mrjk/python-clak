@@ -7,13 +7,9 @@ from pprint import pprint
 import pytest
 
 from clak.views.base import DEFAULT_WIDTH_MODE
-from clak.views.table_formatter import (
-    TableListFormatter,
-    TableShowFormatter,
-    resolve_column_index,
-    resolve_column_keys,
-    resolve_sort_column_index,
-)
+from clak.views.columns import resolve_column_index, resolve_column_keys
+from clak.views.table_formatter import TableListFormatter, TableShowFormatter
+from tests.common import block_imports, use_settings
 
 pytestmark = pytest.mark.tags("unit-tests")
 
@@ -111,9 +107,6 @@ def test_show_list_no_index():
     assert "42" in output
     assert "Index" not in output
     assert "Value" in output
-
-
-from pprint import pprint
 
 
 def test_show_list_with_columns_with_indexes():
@@ -282,14 +275,14 @@ def test_render_stdout_still_returns_output(capsys):
     assert output in capsys.readouterr().out
 
 
-def test_resolve_sort_column_index_negative_and_one_based():
+def test_resolve_column_index_negative_and_one_based():
     headers = ["name", "role", "city"]
 
-    assert resolve_sort_column_index(-1, headers) == 2
-    assert resolve_sort_column_index(-3, headers) == 0
-    assert resolve_sort_column_index(1, headers) == 0
-    assert resolve_sort_column_index(2, headers) == 1
-    assert resolve_sort_column_index("role", headers) == 1
+    assert resolve_column_index(-1, headers) == 2
+    assert resolve_column_index(-3, headers) == 0
+    assert resolve_column_index(1, headers) == 0
+    assert resolve_column_index(2, headers) == 1
+    assert resolve_column_index("role", headers) == 1
 
 
 def test_resolve_column_index_rejects_zero():
@@ -395,7 +388,7 @@ def test_table_width_no_wrap_when_not_tty():
     assert len(lines[0]) > 40
 
 
-_LONG_NOTE = "127.0.0.1:80->80/tcp, 127.0.0.1:443->443/tcp, " "127.0.0.1:8080->8080/tcp"
+_LONG_NOTE = "127.0.0.1:80->80/tcp, 127.0.0.1:443->443/tcp, 127.0.0.1:8080->8080/tcp"
 
 
 def _first_border(output: str) -> str:
@@ -462,11 +455,12 @@ def test_table_width_fit_does_not_stretch_when_narrower_than_tty():
     assert fit_border < 80
 
 
-def test_table_width_terminal_long_cell_honors_term_width_with_colors():
-    from clak.views.table_formatter import table_cls
+def test_table_width_terminal_long_cell_honors_term_width_with_colors(monkeypatch):
+    pytest.importorskip("prettytable.colortable")
+    use_settings(monkeypatch, colors=True)
+    from clak.views.table_formatter import _new_table
 
-    if table_cls.__name__ != "ColorTable":
-        pytest.skip("ColorTable not active (CLAK_COLORS off)")
+    assert type(_new_table()).__name__ == "ColorTable"
     data = [{"name": "web", "note": _LONG_NOTE}]
     output = _render_list_table(
         data,
@@ -698,3 +692,97 @@ def test_table_wrap_min_unknown_column_raises():
             term_width=50,
             stdout_tty=True,
         )
+
+
+################## YAML cells
+
+NESTED = [
+    {"name": "ada", "tags": ["a", "b"], "meta": {"lang": "en"}},
+    {"name": "bob", "tags": [], "meta": {}},
+]
+
+
+def test_list_yaml_cells_default_on():
+    out = TableListFormatter().render(NESTED, width="min")
+    assert "- a" in out and "- b" in out
+    assert "lang: en" in out
+    assert "['a', 'b']" not in out
+    # Empty containers keep their repr
+    assert "[]" in out and "{}" in out
+
+
+def test_list_yaml_cells_opt_out_keeps_repr():
+    out = TableListFormatter().render(NESTED, width="min", yaml_cells=False)
+    assert "['a', 'b']" in out
+    assert "{'lang': 'en'}" in out
+
+
+def test_list_yaml_cells_no_expand_does_not_split_items():
+    out = TableListFormatter().render(
+        [{"name": "linus"}], width="min", expand_keys=False
+    )
+    assert "name: linus" in out
+    out = TableListFormatter().render(
+        {"k": {"name": "linus"}}, width="min", expand_keys=False
+    )
+    assert "name: linus" in out
+
+
+def test_list_yaml_cells_expanded_items_keep_columns():
+    rows, headers = TableListFormatter().process_table(
+        [{"name": "linus"}], yaml_cells=True
+    )
+    assert headers == ["name"]
+    assert rows == [["linus"]]
+
+
+def test_show_yaml_cells_default_on_and_opt_out():
+    data = {"name": "ada", "tags": ["a", "b"]}
+    assert "- a" in TableShowFormatter().render(data, width="min")
+    out = TableShowFormatter().render(data, width="min", yaml_cells=False)
+    assert "['a', 'b']" in out
+
+
+@pytest.mark.parametrize("fmt", ["csv", "json", "yaml"])
+def test_yaml_cells_never_applied_to_structured_formats(fmt):
+    out = TableListFormatter().render(NESTED, format=fmt)
+    assert "- a\n- b" not in out
+    assert "lang: en\n" not in out or fmt == "yaml"
+
+
+def test_yaml_cells_csv_keeps_repr():
+    out = TableListFormatter().render(NESTED, format="csv")
+    assert "['a', 'b']" in out
+
+
+def test_yaml_cells_falls_back_silently(monkeypatch):
+    block_imports(monkeypatch, "yaml")
+    out = TableListFormatter().render(NESTED, width="min")
+    assert "['a', 'b']" in out
+
+
+def test_yaml_cells_unknown_objects_stringified():
+    class Obj:
+        def __str__(self):
+            return "obj!"
+
+    out = TableShowFormatter().render({"x": [Obj()]}, width="min")
+    assert "- obj!" in out
+
+
+def test_cell_sort_key_ignores_unicode_digits():
+    from clak.views.columns import _cell_sort_key
+
+    assert _cell_sort_key("12") == (0, 12)
+    assert _cell_sort_key("-3") == (0, -3)
+    assert _cell_sort_key("²")[0] == 1  # not an int: sorts as text
+
+
+def test_table_piped_has_no_ansi(monkeypatch):
+    pytest.importorskip("prettytable.colortable")
+    use_settings(monkeypatch, colors=True)
+    data = [{"name": "web", "note": "x"}]
+    piped = TableListFormatter().render(data, expand_keys=True, stdout_tty=False)
+    assert "\x1b" not in piped
+    tty = TableListFormatter().render(data, expand_keys=True, stdout_tty=True)
+    assert "\x1b" in tty

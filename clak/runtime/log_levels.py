@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import warnings
+from typing import Any, Callable
 
 #: Silently keep an existing level registration on conflict.
 KEEP = "keep"
@@ -42,7 +43,7 @@ if _missing_styles or _extra_styles:
     )
 
 
-def add_logging_level(  # pylint: disable=too-many-arguments,too-many-locals,too-many-branches,too-many-statements,protected-access
+def add_logging_level(
     level_name,
     level_num,
     method_name=None,
@@ -98,11 +99,12 @@ def add_logging_level(  # pylint: disable=too-many-arguments,too-many-locals,too
         )
 
     # ``_acquireLock`` / ``_releaseLock`` were removed in Python 3.14.
-    _acquire = getattr(logging, "_acquireLock", None)
-    _release = getattr(logging, "_releaseLock", None)
-    if _acquire is None:
-        _acquire = logging._lock.acquire  # pylint: disable=protected-access
-        _release = logging._lock.release  # pylint: disable=protected-access
+    _acquire: Callable[[], Any] | None = getattr(logging, "_acquireLock", None)
+    _release: Callable[[], Any] | None = getattr(logging, "_releaseLock", None)
+    if _acquire is None or _release is None:
+        _lock = getattr(logging, "_lock")  # noqa: B009
+        _acquire = _lock.acquire
+        _release = _lock.release
 
     _acquire()
     try:
@@ -172,7 +174,8 @@ def add_logging_level(  # pylint: disable=too-many-arguments,too-many-locals,too
                     items = items_found
                 warnings.warn(
                     f"Logging level {level_name!r} {problem} already "
-                    f"({items}/5 items): {action}"
+                    f"({items}/5 items): {action}",
+                    stacklevel=2,
                 )
 
             if if_exists in (KEEP, KEEP_WARN):

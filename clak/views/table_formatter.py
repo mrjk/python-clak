@@ -4,203 +4,72 @@ Table view classes for pretty-printing data structures.
 Classes:
     _TableFormatter: Abstract base class for table views
         Provides common functionality for rendering data in tabular format.
-        
+
     TableShowFormatter: Table view for single data items
         Renders individual dictionaries or sequences as tables.
-        
-    TableListFormatter: Table view for lists of data items 
+
+    TableListFormatter: Table view for lists of data items
         Renders collections of dictionaries or sequences as tables.
 """
 
-import csv
-import io
-import json
 from abc import ABC, abstractmethod
 from collections.abc import Mapping, Sequence
 
+from clak._optional import optional
 from clak.common import replace_tabs
-from clak.exception import ClakUserError
-from clak.runtime.settings import ClakSettings
-from clak.views.base import DEFAULT_WIDTH_MODE, strip_ansi
+from clak.runtime.settings import ClakSettings, view_colors_enabled
+from clak.views.base import (
+    DEFAULT_WIDTH_MODE,
+    DEFAULT_WRAP_MODE,
+    OUTPUT_FORMATS,
+    resolve_view_width,
+    strip_ansi,
+)
+from clak.views.columns import (
+    default_sort_columns,
+    normalize_wrap,
+    normalize_wrap_min,
+    resolve_column_index,
+    resolve_column_keys,
+    sort_table_rows,
+)
+from clak.views.serialize import dump, dump_csv, dump_yaml
 
-SORT_MODES = frozenset({"asc", "desc"})
-_YAML_INSTALL_HINT = "pip install 'mrjk.clak[config]'"
 
+def _new_table(colors=None):
+    """A PrettyTable, or a ColorTable when colors are enabled.
 
-def require_yaml():
-    """Import PyYAML or raise ClakUserError with the config extra hint."""
-    try:
-        import yaml  # pylint: disable=import-outside-toplevel
-    except ImportError as err:
-        raise ClakUserError(
-            "YAML output requires the PyYAML package",
-            advice=f"Install with: {_YAML_INSTALL_HINT}",
-        ) from err
-    return yaml
+    *colors* is the resolved decision (kill switches and TTY); ``None`` falls
+    back to ``ClakSettings.current().colors`` alone.
 
+    Chosen at render time so ``ClakSettings.set_current()`` is honored.
+    ColorTable uses colorama, which patches stdout/stderr and appends a reset
+    code to each line: never use it when colors are off (regression tests).
+    """
+    if ClakSettings.current().colors if colors is None else colors:
+        try:
+            from prettytable.colortable import ColorTable, Themes
 
-# pylint: disable=invalid-name
-table_kwargs = {}
-if not ClakSettings.current().colors:
+            return ColorTable(theme=Themes.GLARE_REDUCTION)
+        except ImportError:
+            pass
     from prettytable import PrettyTable
 
-    table_cls = PrettyTable
-else:
-    try:
-        # Colortable use colorama to colorize text, but the latest patches
-        # the stderr/out python commands, and thus add a reset shell code
-        # after each line, and thus break regression tests on CLI output.
-        from prettytable.colortable import ColorTable, Themes
-
-        table_cls = ColorTable
-        table_kwargs = {"theme": Themes.GLARE_REDUCTION}
-    except ImportError:
-        from prettytable import PrettyTable
-
-        table_cls = PrettyTable
-
-
-################## Parent class
-
-
-def normalize_sort_mode(mode, default="asc"):
-    """Return True when sort order is descending."""
-    if mode is None:
-        mode = default
-    if not isinstance(mode, str):
-        raise TypeError(f"sort_mode must be a string, got {type(mode).__name__}")
-    mode = mode.lower()
-    if mode not in SORT_MODES:
-        raise ValueError(f"sort_mode must be one of {sorted(SORT_MODES)}, got {mode!r}")
-    return mode == "desc"
-
-
-def resolve_column_index(col, headers):
-    """Resolve a column spec to a 0-based index in *headers*.
-
-    - str: header name
-    - int < 0: index from end (-1 = last column)
-    - int > 0: 1-based index (1 = first column)
-    - int == 0: rejected
-    """
-    if isinstance(col, str):
-        try:
-            return headers.index(col)
-        except ValueError as err:
-            choices = ", ".join(str(header) for header in headers)
-            raise KeyError(
-                f"Column {col!r} not found in headers, choices: {choices}"
-            ) from err
-
-    if isinstance(col, int):
-        if col == 0:
-            raise KeyError(
-                "Column index 0 is invalid; use 1 for first column or -1 for last"
-            )
-        if col < 0:
-            idx = len(headers) + col
-        else:
-            idx = col - 1
-        if idx < 0 or idx >= len(headers):
-            choices = ", ".join(str(header) for header in headers)
-            raise KeyError(f"Column index {col} out of range, choices: {choices}")
-        return idx
-
-    raise TypeError(f"Column must be a string or int, got {type(col).__name__}")
-
-
-def resolve_sort_column_index(col, headers):
-    """Alias for :func:`resolve_column_index` (sort uses the same rules)."""
-    return resolve_column_index(col, headers)
-
-
-def resolve_column_keys(columns, headers, *, strict_names=True):
-    """Resolve column specs (names / 1-based / negatives) to header keys.
-
-    When *strict_names* is False, string names are kept as-is even if missing
-    from *headers* (list views use placeholders for heterogeneous rows).
-    Integer specs are always resolved against *headers*.
-    """
-    if columns is None:
-        return list(headers)
-    resolved = []
-    for col in columns:
-        if isinstance(col, int):
-            resolved.append(headers[resolve_column_index(col, headers)])
-        elif isinstance(col, str):
-            if strict_names:
-                resolve_column_index(col, headers)
-            resolved.append(col)
-        else:
-            raise TypeError(f"Column must be a string or int, got {type(col).__name__}")
-    return resolved
-
-
-def _cell_sort_key(value):
-    """Sort key: numbers before strings; digit strings compare as ints."""
-    if isinstance(value, bool):
-        return (2, str(value))
-    if isinstance(value, (int, float)):
-        return (0, value)
-    text = "" if value is None else str(value)
-    if text.isdigit() or (text.startswith("-") and text[1:].isdigit()):
-        return (0, int(text))
-    return (1, text.lower())
-
-
-def sort_table_rows(rows, headers, sort_columns, sort_mode="asc"):
-    """Sort tabular rows by one or more header names or indexes."""
-    if not sort_columns or not rows:
-        return rows
-
-    reverse = normalize_sort_mode(sort_mode)
-    indexes = [resolve_sort_column_index(col, headers) for col in sort_columns]
-
-    def key_fn(row):
-        return [_cell_sort_key(row[idx] if idx < len(row) else "") for idx in indexes]
-
-    return sorted(rows, key=key_fn, reverse=reverse)
-
-
-def default_sort_columns(headers):
-    """Default: sort by the first displayed column, ascending."""
-    if not headers:
-        return None
-    return [1]
+    return PrettyTable()
 
 
 def format_structured(rows, headers, fmt):
-    """Render tabular rows as yaml, json, or csv."""
-    # Late import: OUTPUT_FORMATS lives in clak.views.base (avoids circular import)
-    from clak.views.base import (  # pylint: disable=import-outside-toplevel
-        OUTPUT_FORMATS,
-    )
-
+    """Render tabular rows as yaml, json, or csv (newline-terminated)."""
     if fmt not in OUTPUT_FORMATS - {"view"}:
         raise ValueError(
             f"Unsupported format {fmt!r}, choose one of: {sorted(OUTPUT_FORMATS)}"
         )
-
-    if fmt == "json":
-        records = [dict(zip(headers, row)) for row in rows]
-        return json.dumps(records, indent=2, default=str) + "\n"
-
-    if fmt == "yaml":
-        yaml = require_yaml()
-        records = [dict(zip(headers, row)) for row in rows]
-        return yaml.safe_dump(records, sort_keys=False, default_flow_style=False)
-
     if fmt == "csv":
-        buf = io.StringIO()
-        writer = csv.writer(buf)
-        writer.writerow(headers)
-        writer.writerows(rows)
-        return buf.getvalue()
-
-    raise ValueError(f"Unsupported format {fmt!r}")
+        return dump_csv(rows, headers)
+    return dump([dict(zip(headers, row)) for row in rows], fmt) + "\n"
 
 
-def _apply_prettytable_width(  # pylint: disable=too-many-arguments,too-many-positional-arguments
+def _apply_prettytable_width(
     table,
     width=DEFAULT_WIDTH_MODE,
     term_width=None,
@@ -209,16 +78,6 @@ def _apply_prettytable_width(  # pylint: disable=too-many-arguments,too-many-pos
     wrap_min=None,
 ):
     """Apply content/fit/terminal width modes to a PrettyTable instance."""
-    # Late import avoids circular dependency with clak.views.table
-    from clak.views.base import (  # pylint: disable=import-outside-toplevel
-        DEFAULT_WRAP_MODE,
-        resolve_view_width,
-    )
-    from clak.views.table import (  # pylint: disable=import-outside-toplevel
-        normalize_wrap,
-        normalize_wrap_min,
-    )
-
     mode, term_budget = resolve_view_width(
         width=width, term_width=term_width, stdout_tty=stdout_tty
     )
@@ -327,15 +186,13 @@ def _pin_column_widths(field_names, natural_widths, widths, wrap_fields):
     return min_width, max_width
 
 
-def _apply_column_wrap(
-    table, mode, term_width, wrap_fields, wrap_min
-):  # pylint: disable=too-many-locals
+def _apply_column_wrap(table, mode, term_width, wrap_fields, wrap_min):
     """Fit table by shrinking wrap columns in order, then dumping leftover."""
     if not table.field_names or not wrap_fields:
         return
 
     measured = table.get_string()
-    natural_widths = list(table._widths)  # pylint: disable=protected-access
+    natural_widths = list(table._widths)
     if not natural_widths:
         return
 
@@ -366,8 +223,8 @@ def _apply_column_wrap(
     # PrettyTable 3.x min_width/max_width setters take a single int;
     # per-column dicts go on the private maps. Table-level min/max stay on
     # wrap=all only; pins already encode the budget here.
-    table._min_width = min_width  # pylint: disable=protected-access
-    table._max_width = max_width  # pylint: disable=protected-access
+    table._min_width = min_width
+    table._max_width = max_width
 
     if mode != "terminal":
         return
@@ -381,8 +238,8 @@ def _apply_column_wrap(
     widths[first] += delta
     min_width[first] = widths[first]
     max_width[first] = widths[first]
-    table._min_width = min_width  # pylint: disable=protected-access
-    table._max_width = max_width  # pylint: disable=protected-access
+    table._min_width = min_width
+    table._max_width = max_width
 
 
 class _TableFormatter(ABC):
@@ -396,6 +253,7 @@ class _TableFormatter(ABC):
         "width": DEFAULT_WIDTH_MODE,
         "wrap": "last",
         "wrap_min": None,
+        "yaml_cells": True,
     }
 
     def __init__(self, data=None, columns=None, **view_options):
@@ -421,9 +279,7 @@ class _TableFormatter(ABC):
             print(out)
         return out
 
-    def table_render_show(
-        self, data, **view_options
-    ):  # pylint: disable=too-many-locals
+    def table_render_show(self, data, **view_options):
         "Create a PrettyTable instance, configure it and print it"
 
         _view_options = dict(self.view_options)
@@ -437,11 +293,16 @@ class _TableFormatter(ABC):
         wrap_min = _view_options.pop("wrap_min", None)
         term_width = _view_options.pop("term_width", None)
         stdout_tty = _view_options.pop("stdout_tty", None)
+        clak_colors = _view_options.pop("clak_colors", None)
+        yaml_cells = _view_options.pop("yaml_cells", True)
 
-        data_table, headers = self.process_table(data, **_view_options)
+        # YAML cells are a display aid: never applied to yaml/json/csv output
+        data_table, headers = self.process_table(
+            data, yaml_cells=bool(yaml_cells) and fmt == "view", **_view_options
+        )
         self.validate_table_data(data_table)
 
-        if not sort_columns and headers:
+        if sort_columns is None and headers:  # [] = keep the input order
             sort_columns = default_sort_columns(headers)
 
         if sort_columns:
@@ -452,11 +313,9 @@ class _TableFormatter(ABC):
         if fmt != "view":
             return format_structured(data_table, headers, fmt)
 
-        # Prepare table
-        # table = ColorTable(theme=Themes.GLARE_REDUCTION)
-        # table = ColorTable(theme=Themes.PASTEL)
-        # table = PrettyTable()
-        table = table_cls(**table_kwargs)
+        table = _new_table(
+            view_colors_enabled(stdout_tty=stdout_tty, clak_colors=clak_colors)
+        )
         table.field_names = headers
         table.align = "l"
         for line in data_table:
@@ -482,7 +341,6 @@ class _TableFormatter(ABC):
 
         count = None
         for idx, line in enumerate(data):
-
             if not isinstance(line, Sequence):
                 raise ValueError(f"Line {idx} must be a list, got {type(line)}")
 
@@ -495,12 +353,33 @@ class _TableFormatter(ABC):
                 )
 
     @abstractmethod
-    def process_table(self, data):
+    def process_table(self, data, **kwargs):
         "Process table data"
         raise NotImplementedError("Subclass must implement this method")
 
 
 ################## Public classes
+
+
+def yaml_cell(value):
+    "Complex values (mapping, list) as block yaml text, so a table cell stays readable."
+    if not (isinstance(value, (Mapping, list, tuple)) and value):
+        return value
+    yaml = optional("yaml")
+    if yaml is None:
+        return value
+    return dump_yaml(_plain(value), yaml=yaml, allow_unicode=True)
+
+
+def _plain(value):
+    "Make `value` safe_dump friendly (paths, tuples, mappings, unknown objects)."
+    if isinstance(value, Mapping):
+        return {str(k): _plain(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple, set)):
+        return [_plain(v) for v in value]
+    if value is None or isinstance(value, (str, int, float, bool)):
+        return value
+    return str(value)
 
 
 class TableShowFormatter(_TableFormatter):
@@ -516,9 +395,18 @@ class TableShowFormatter(_TableFormatter):
         "width": DEFAULT_WIDTH_MODE,
         "wrap": "last",
         "wrap_min": None,
+        "yaml_cells": True,
     }
 
-    def process_table(self, data, columns=None, add_index=True, remove_tabs=True, **_):
+    def process_table(
+        self,
+        data,
+        columns=None,
+        add_index=True,
+        remove_tabs=True,
+        yaml_cells=False,
+        **_,
+    ):
         "Restructure data to fit to item view"
 
         choices = None
@@ -537,19 +425,23 @@ class TableShowFormatter(_TableFormatter):
 
         if not isinstance(add_index, bool):
             raise TypeError(f"add_index must be a bool, got {type(add_index).__name__}")
+        if columns is None:
+            raise TypeError(f"Cannot build an item view from {type(data).__name__}")
         ret = []
         for key in columns:
             try:
                 # ret.append([key, data[key]])
                 value = data[key]
             except (IndexError, KeyError, TypeError):
-                choices = ", ".join(str(choice) for choice in choices)
+                choices_str = ", ".join(str(choice) for choice in choices or [])
                 raise KeyError(
-                    f"Key {key} not found in data, choices: {choices}"
+                    f"Key {key} not found in data, choices: {choices_str}"
                 ) from None
 
             if remove_tabs is not False:
                 value = replace_tabs(value, remove_tabs)
+            if yaml_cells:
+                value = yaml_cell(value)
 
             if add_index:
                 ret.append([key, value])
@@ -577,9 +469,9 @@ class TableListFormatter(_TableFormatter):
         "width": DEFAULT_WIDTH_MODE,
         "wrap": "last",
         "wrap_min": None,
+        "yaml_cells": True,
     }
 
-    # pylint: disable=too-many-branches,too-many-arguments,too-many-positional-arguments,too-many-statements
     def process_table(
         self,
         data,
@@ -587,6 +479,7 @@ class TableListFormatter(_TableFormatter):
         add_index=None,
         expand_keys=True,
         remove_tabs=True,
+        yaml_cells=False,
         **_,
     ):
         "Restructure data to fit to list view"
@@ -614,7 +507,7 @@ class TableListFormatter(_TableFormatter):
                         value = "-"
                 if remove_tabs is not False:
                     value = replace_tabs(value, remove_tabs)
-                row.append(value)
+                row.append(yaml_cell(value) if yaml_cells else value)
             ret.append(row)
 
         def _resolve_item_columns(item, cols):
@@ -634,7 +527,7 @@ class TableListFormatter(_TableFormatter):
         if isinstance(data, Mapping):
             for idx, value in data.items():
                 if not expand_keys:
-                    ret.append([idx, value])
+                    ret.append([idx, yaml_cell(value) if yaml_cells else value])
                 else:
                     if not isinstance(value, Mapping):
                         if hasattr(value, "__dict__"):
@@ -649,21 +542,22 @@ class TableListFormatter(_TableFormatter):
                     columns = _resolve_item_columns(value, columns)
                     _process_expanded_item(idx, value, columns)
 
-            if expand_keys and add_index:
-                columns = ["Index"] + columns
+            if expand_keys and add_index and columns is not None:
+                columns = ["Index"] + list(columns)
 
         elif isinstance(data, Sequence):
             for idx, value in enumerate(data):
                 if remove_tabs is not False:
                     value = replace_tabs(value, remove_tabs)
                 if not expand_keys:
-                    ret.append([idx, value])
+                    # Whole item is one cell; expanded items are yamlified per field
+                    ret.append([idx, yaml_cell(value) if yaml_cells else value])
                 else:
                     columns = _resolve_item_columns(value, columns)
                     _process_expanded_item(idx, value, columns)
 
-            if expand_keys and add_index:
-                columns = ["Index"] + columns
+            if expand_keys and add_index and columns is not None:
+                columns = ["Index"] + list(columns)
 
         else:
             raise ValueError(
