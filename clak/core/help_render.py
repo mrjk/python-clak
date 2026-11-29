@@ -198,33 +198,63 @@ class HelpRenderer:
 
     def build(self, full: bool = True, topic: str | None = None) -> HelpDocument:
         """Assemble the HelpDocument for this node."""
-        node = self.node
-        parser = node.parser
-        layout = node.help_layout
-        strings = layout.strings
-
-        args = list(getattr(node, "help_args", None) or [])
+        layout = self.node.help_layout
+        args = list(getattr(self.node, "help_args", None) or [])
         collapsed_titles = set(layout.collapsed_groups)
-        hidden_items = [
-            item
-            for item in args
-            if not item.is_hidden()
-            and (item.advanced or item.group in collapsed_titles)
-        ]
-        flag = layout.help_all_flag
-        if full or not hidden_items:
-            hidden_items = []
-        n_flags = sum(1 for item in args if item.help_flag)
+        hidden_items = self._hidden_items(args, collapsed_titles, full)
         if topic is not None:  # one group only: --help-<topic>
             hidden_items = []
-            args = [item for item in args if item.group == topic]
-        elif flag and full and _has_collapsible(args, layout):
-            args.insert(n_flags, _help_all_arg(flag, layout.strings))
+        args = self._select_args(args, layout, full, topic)
         visible = [
             item
             for item in args
             if not item.is_hidden() and not any(item is h for h in hidden_items)
         ]
+        sections = self._sections_for(visible, layout, topic)
+        widths = self._widths_for(sections)
+
+        doc = HelpDocument()
+        self._usage_section(doc, visible, hidden_items)
+        self._description_section(doc)
+        for title, rows, kind in sections:
+            if rows:
+                doc.add(("group", title))
+                for label, help_msg in rows:
+                    _append_entry_lines(doc, label, help_msg, widths, name_kind=kind)
+                doc.add()
+        if hidden_items:
+            self._more_help_section(doc, hidden_items, collapsed_titles)
+        self._epilog_section(doc)
+
+        # One newline per line is added by to_plain: drop trailing blanks.
+        while doc.lines and not doc.lines[-1].parts:
+            doc.lines.pop()
+        return doc
+
+    def _hidden_items(self, args, collapsed_titles, full: bool) -> list:
+        """Args summarized under ``more help:`` (short help only)."""
+        hidden = [
+            item
+            for item in args
+            if not item.is_hidden()
+            and (item.advanced or item.group in collapsed_titles)
+        ]
+        return [] if full else hidden
+
+    def _select_args(self, args, layout: HelpLayout, full: bool, topic) -> list:
+        """Add the ``--help-all`` row, or narrow to one topic group."""
+        if topic is not None:
+            return [item for item in args if item.group == topic]
+        flag = layout.help_all_flag
+        if flag and full and _has_collapsible(args, layout):
+            n_flags = sum(1 for item in args if item.help_flag)
+            args = list(args)
+            args.insert(n_flags, _help_all_arg(flag, layout.strings))
+        return args
+
+    def _sections_for(self, visible, layout: HelpLayout, topic) -> list:
+        """``(title, rows, kind)`` listing sections, in display order."""
+        strings = layout.strings
 
         def arg_rows(items):
             return [(_format_invocation(item), _help_text_for(item)) for item in items]
@@ -235,13 +265,13 @@ class HelpRenderer:
         for item in visible:
             if item.group is not None:
                 groups.setdefault(item.group, []).append(item)
-        command_sections = [
-            (title, _command_rows(members, layout))
-            for title, members in _command_sections(node, layout)
-        ]
-        if topic is not None:
-            command_sections = []
-        sections = [
+        command_sections = []
+        if topic is None:
+            command_sections = [
+                (title, _command_rows(members, layout))
+                for title, members in _command_sections(self.node, layout)
+            ]
+        return [
             (strings.positional, arg_rows(positionals), "cmds"),
             *((title, rows, "cmds") for title, rows in command_sections),
             (strings.options, arg_rows(options), "args"),
@@ -251,19 +281,23 @@ class HelpRenderer:
             ),
         ]
 
+    def _widths_for(self, sections) -> _HelpWidths:
         labels = [label for _title, rows, _kind in sections for label, _help in rows]
-        if node.children:
-            labels.append("{" + ",".join(node.children) + "}")
-        widths = _help_widths(max((len(label) for label in labels), default=0))
+        if self.node.children:
+            labels.append("{" + ",".join(self.node.children) + "}")
+        return _help_widths(max((len(label) for label in labels), default=0))
 
-        doc = HelpDocument()
-        usage = usage_text(node, visible, hidden_items)
+    def _usage_section(self, doc: HelpDocument, visible, hidden_items) -> None:
+        head = self.node.help_layout.strings.usage
+        usage = usage_text(self.node, visible, hidden_items)
         for raw in usage.rstrip("\n").splitlines() or [""]:
-            if raw.startswith(strings.usage):
-                doc.add(("group", strings.usage), ("plain", raw[len(strings.usage) :]))
+            if raw.startswith(head):
+                doc.add(("group", head), ("plain", raw[len(head) :]))
             else:
                 doc.add(("plain", raw))
-        description = strip_rst_literals(parser.description).rstrip("\n")
+
+    def _description_section(self, doc: HelpDocument) -> None:
+        description = strip_rst_literals(self.node.parser.description).rstrip("\n")
         if description:
             desc_lines = description.splitlines()
             if desc_lines[0] != "":
@@ -272,37 +306,25 @@ class HelpRenderer:
                 doc.add(("markup", raw))
         doc.add()
 
-        for title, rows, kind in sections:
-            if not rows:
-                continue
-            doc.add(("group", title))
-            for label, help_msg in rows:
-                _append_entry_lines(doc, label, help_msg, widths, name_kind=kind)
-            doc.add()
+    def _more_help_section(self, doc: HelpDocument, hidden_items, collapsed) -> None:
+        layout = self.node.help_layout
+        doc.add(("group", layout.strings.more_help))
+        split = layout.help_split
+        rows = _more_help_rows(
+            hidden_items,
+            set() if split else collapsed,
+            None if split else layout.help_all_flag,
+            layout.strings,
+        )
+        widths = _help_widths(max(len(label) for label, _ in rows))
+        for label, help_msg in rows:
+            _append_entry_lines(doc, label, help_msg, widths, name_kind="args")
+        doc.add()
 
-        if hidden_items:
-            doc.add(("group", strings.more_help))
-            split = layout.help_split
-            rows = _more_help_rows(
-                hidden_items,
-                set() if split else collapsed_titles,
-                None if split else flag,
-                strings,
-            )
-            more_widths = _help_widths(max(len(label) for label, _ in rows))
-            for label, help_msg in rows:
-                _append_entry_lines(doc, label, help_msg, more_widths, name_kind="args")
-            doc.add()
-
-        epilog = strip_rst_literals(parser.epilog).rstrip("\n")
-        if epilog:
-            for raw in epilog.splitlines():
-                doc.add(("markup", raw))
-
-        # One newline per line is added by to_plain: drop trailing blanks.
-        while doc.lines and not doc.lines[-1].parts:
-            doc.lines.pop()
-        return doc
+    def _epilog_section(self, doc: HelpDocument) -> None:
+        epilog = strip_rst_literals(self.node.parser.epilog).rstrip("\n")
+        for raw in epilog.splitlines() if epilog else ():
+            doc.add(("markup", raw))
 
 
 def _help_widths(max_label: int) -> _HelpWidths:
