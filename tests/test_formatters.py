@@ -11,8 +11,16 @@ from clak.views.formatters import (
     register_formatter,
     render_payload,
 )
+from tests.common import use_settings
 
 pytestmark = pytest.mark.tags("unit-tests")
+
+
+@pytest.fixture(autouse=True)
+def _plain_output(monkeypatch):
+    """Assertions inspect rendered text: keep ANSI color codes out of it."""
+    use_settings(monkeypatch, colors=False)
+
 
 RAGGED = [{"a": 1}, {"a": 2, "b": 3}]
 
