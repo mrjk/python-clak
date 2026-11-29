@@ -26,11 +26,11 @@ def _build_regex_rules() -> list:
         (r"\x1b\[[0-9;]*m", r""),
         # matches "<object at 0xHEXPATTERN>"
         (r"<([^>]+) at 0x[0-9a-fA-F]+>", r"<\1>"),
-        # Fall back for project
-        (r"\S+/python-clak", r"/app/python-clak"),  # matches python-clak/ root project
-        (r"\S+/[^/]*clak[^/]*", r"/app/python-clak"),  # matches *clak*/ root project
+        # Checkout root: first path segment containing "clak" below at least one parent (lazy, so
+        # the inner ``clak/`` package dir is preserved). Idempotent.
+        (r"""(?:/[^/\s"']+)+?/[^/\s"']*clak[^/\s"']*""", r"/app/python-clak"),
         # Home overrides
-        (r"/home/[^/]+/", r"/home/user/"),  # matches /home/USER/
+        (r"/home/[^/]+/", r"/home/user/"),  # any home dir
         # Match eceptions lines
         (r"line [0-9]+,", r"line XXX,"),
         # Path rewrite can drop the opening quote: File /app/...py" → File "/app/...py"
