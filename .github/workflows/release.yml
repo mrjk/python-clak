@@ -72,65 +72,22 @@ jobs:
         with:
           python_version: "3.12"
 
-      - name: Check branch and changelog
-        id: mode
-        env:
-          BRANCH: ${{ github.ref_name }}
-          DRY_RUN: ${{ inputs.dry_run }}
-        run: |
-          set -euo pipefail
-          case "$BRANCH" in
-            main|master) echo "kind=stable" >> "$GITHUB_OUTPUT" ;;
-            develop) echo "kind=prerelease" >> "$GITHUB_OUTPUT" ;;
-            *)
-              echo "::error::Run this workflow from main/master (stable)" \
-                "or develop (pre-release), not '$BRANCH'."
-              exit 1
-              ;;
-          esac
-          if grep -q '^## Unreleased' CHANGELOG.md; then
-            msg="CHANGELOG.md has an '## Unreleased' section."
-            msg+=" cz bump --changelog would replace it: rename it to the release"
-            msg+=" version and bump without --changelog (see release docs)."
-            if [ "$DRY_RUN" != true ]; then
-              echo "::error::$msg"
-              exit 1
-            fi
-            # Dry run only previews the version: bump without --changelog
-            echo "::warning::$msg Dry run: bumping without --changelog."
-            echo "changelog=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "changelog=true" >> "$GITHUB_OUTPUT"
-          fi
-
       - name: Bump version, changelog, commit and tag (local)
         id: bump
         env:
-          KIND: ${{ steps.mode.outputs.kind }}
-          CHANGELOG: ${{ steps.mode.outputs.changelog }}
+          KIND: ${{ github.ref_name == 'develop' && 'prerelease' || 'stable' }}
+          BRANCH: ${{ github.ref_name }}
           PRERELEASE: ${{ inputs.prerelease }}
           INCREMENT: ${{ inputs.increment }}
+          DRY_RUN: ${{ inputs.dry_run }}
         run: |
-          set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          args=(--yes)
-          if [ "$CHANGELOG" = true ]; then
-            args+=(--changelog)
-          fi
-          if [ "$KIND" = prerelease ]; then
-            args+=(--prerelease "$PRERELEASE")
-          fi
-          if [ "$INCREMENT" != auto ]; then
-            args+=(--increment "$INCREMENT")
-          fi
-          echo ">>> cz bump ${args[*]}"
-          uv run cz bump "${args[@]}"
-          tag="$(git describe --tags --exact-match HEAD)"
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          task release-bump
+          echo "tag=$(git describe --tags --exact-match HEAD)" >> "$GITHUB_OUTPUT"
 
       - name: Build package
-        run: uv build --out-dir dist/release
+        run: task build
 
       - name: Upload package
         uses: actions/upload-artifact@v4
@@ -140,43 +97,15 @@ jobs:
 
       - name: Summary
         env:
-          TAG: ${{ steps.bump.outputs.tag }}
-          DRY_RUN: ${{ inputs.dry_run }}
           BRANCH: ${{ github.ref_name }}
-          CHANGELOG: ${{ steps.mode.outputs.changelog }}
-        run: |
-          set -euo pipefail
-          {
-            if [ "$DRY_RUN" = true ]; then
-              echo "## Dry run: $TAG (not pushed, not published)"
-            else
-              echo "## Release $TAG"
-            fi
-            echo
-            echo "Branch: \`$BRANCH\` · Commit: \`$(git log -1 --format=%s)\`"
-            echo
-            echo "### Changelog"
-            echo
-            if [ "$CHANGELOG" = true ]; then
-              echo '```diff'
-              git show --format= HEAD -- CHANGELOG.md
-              echo '```'
-            else
-              echo "Not generated: CHANGELOG.md has an \`## Unreleased\` section."
-            fi
-            echo
-            echo "### Package"
-            echo
-            for f in dist/release/*; do echo "- ${f##*/}"; done
-          } >> "$GITHUB_STEP_SUMMARY"
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: task release-summary >> "$GITHUB_STEP_SUMMARY"
 
       - name: Push commit and tag
         if: ${{ !inputs.dry_run }}
         env:
-          TAG: ${{ steps.bump.outputs.tag }}
           BRANCH: ${{ github.ref_name }}
-        # --atomic: both or nothing; rejected if the branch moved meanwhile
-        run: git push --atomic origin "HEAD:refs/heads/$BRANCH" "refs/tags/$TAG"
+        run: task release-push
 
   publish:
     name: Publish to PyPI

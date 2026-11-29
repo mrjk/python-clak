@@ -17,10 +17,7 @@ fi
 echo "Installing mise tools …"
 mise install
 
-uv_bin="$(mise which uv)"
-python_bin="$(mise which python)"
-
-echo "Installing project deps (dev + docs) into .venv with ${python_bin} …"
-"$uv_bin" sync --python "$python_bin"
+echo "Installing project deps (dev + docs) into .venv …"
+LOCKED=false bash "$ROOT_DIR/scripts/sync_deps.sh"
 
 echo "Setup complete. Next: task test_pytest"

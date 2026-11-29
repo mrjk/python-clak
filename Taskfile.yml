@@ -45,15 +45,23 @@ tasks:
   # version bump (pyproject.toml + uv.lock), CHANGELOG.md section, commit, tag.
   # See docs/content/about/release.md
 
+  # Vars (env also works): KIND=stable|prerelease (default: from branch),
+  # PRERELEASE=alpha|beta|rc, INCREMENT=auto|PATCH|MINOR|MAJOR, DRY_RUN=true
+
+  release-check:
+    desc: "Check release preconditions (branch, no '## Unreleased')"
+    cmds:
+      - CHECK_ONLY=true bash ./scripts/release_bump.sh
+
+  release-bump:
+    desc: "Bump version, changelog, commit and tag (local; same code path as CI)"
+    cmds:
+      - bash ./scripts/release_bump.sh
+
   release:
     desc: "Stable release on main: bump (from commits), changelog, commit, tag"
-    preconditions:
-      - sh: 'case "$(git rev-parse --abbrev-ref HEAD)" in main|master) ;; *) exit 1 ;; esac'
-        msg: "Stable releases must be made from main/master"
-      - sh: '! grep -q "^## Unreleased" CHANGELOG.md'
-        msg: "CHANGELOG.md has '## Unreleased' (--changelog would replace it); see release docs"
     cmds:
-      - uv run cz bump --changelog --yes {{.CLI_ARGS}}
+      - KIND=stable bash ./scripts/release_bump.sh
 
   release-show:
     desc: "Dry-run stable release"
@@ -62,13 +70,8 @@ tasks:
 
   pre-release:
     desc: "Pre-release off main: bump, changelog, commit, tag (phase: alpha|beta|rc, default alpha)"
-    preconditions:
-      - sh: 'case "$(git rev-parse --abbrev-ref HEAD)" in main|master) exit 1 ;; esac'
-        msg: "Pre-releases cannot be made from main/master (use develop)"
-      - sh: '! grep -q "^## Unreleased" CHANGELOG.md'
-        msg: "CHANGELOG.md has '## Unreleased' (--changelog would replace it); see release docs"
     cmds:
-      - uv run cz bump --changelog --yes --prerelease {{.CLI_ARGS | default "alpha"}}
+      - KIND=prerelease PRERELEASE={{.CLI_ARGS | default "alpha"}} bash ./scripts/release_bump.sh
 
   pre-release-show:
     desc: "Dry-run pre-release (phase: alpha|beta|rc, default alpha)"
@@ -80,10 +83,16 @@ tasks:
     cmds:
       - uv run cz changelog --dry-run
 
-  release-push:
-    desc: "Push the release commit and its tag (CI publishes to PyPI on v* tags)"
+  release-summary:
+    desc: "Print a markdown summary of the release commit (CI: >> $GITHUB_STEP_SUMMARY)"
+    silent: true
     cmds:
-      - git push --follow-tags
+      - bash ./scripts/release_summary.sh
+
+  release-push:
+    desc: "Atomically push the release commit and its tag (CI publishes to PyPI on v* tags)"
+    cmds:
+      - bash ./scripts/release_push.sh
 
   hooks-install:
     desc: "Install a commit-msg git hook that checks the commit message format (cz check)"
@@ -94,21 +103,41 @@ tasks:
         chmod +x "$hook"
         echo "Installed $hook"
 
-  publish_pypi_test:
-    desc: Publish package on test.pypi.org
+  build:
+    desc: Build sdist and wheel into dist/release
     cmds:
       - rm -rf dist/release
       - uv build --out-dir dist/release
+
+  publish_pypi_test:
+    desc: Publish package on test.pypi.org
+    deps: [build]
+    cmds:
       # Token: UV_PUBLISH_TOKEN (TestPyPI token)
       - uv publish --index testpypi dist/release/*
 
   publish_pypi:
     desc: Publish package on pypi.org
+    deps: [build]
+    preconditions:
+      - sh: bash ./scripts/check_pypi_token.sh
+        msg: "UV_PUBLISH_TOKEN must be a PyPI API token (pypi-...)"
     cmds:
-      - rm -rf dist/release
-      - uv build --out-dir dist/release
       # Token: UV_PUBLISH_TOKEN (PyPI token)
       - uv publish dist/release/*
+
+  sync:
+    desc: "uv sync --locked with the mise python (CI and local)"
+    cmds:
+      - bash ./scripts/sync_deps.sh {{.CLI_ARGS}}
+
+  ci-deps:
+    desc: "Install system deps used by docs (graphviz) if missing"
+    status:
+      - command -v dot
+    cmds:
+      - sudo apt-get update
+      - sudo apt-get install -y graphviz
 
 
   # Fix
@@ -140,6 +169,7 @@ tasks:
       - "{{.PY}} yamllint $( git ls-files | grep '\\.yml$' )"
       - "{{.PY}} pymarkdownlnt scan $( git ls-files | grep '\\.md$' | grep -v 'docs/' )"
       - shellcheck $( git ls-files | grep '\.sh$' )
+      - bash ./scripts/check_ci_matrix.sh
       - task: docs:test
 
   # Tests

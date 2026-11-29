@@ -19,13 +19,6 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: Install Graphviz
-      if: inputs.install_graphviz == 'true'
-      shell: bash
-      run: |
-        sudo apt-get update
-        sudo apt-get install -y graphviz
-
     - name: Install mise tools
       uses: jdx/mise-action@v4
       with:
@@ -37,6 +30,9 @@ runs:
       shell: bash
       env:
         PYTHON_VERSION: ${{ inputs.python_version }}
-        # rpds-py builds via PyO3; 3.14 is newer than PyO3 0.24's declared max (3.13)
-        PYO3_USE_ABI3_FORWARD_COMPATIBILITY: "1"
-      run: uv sync --locked --python "$(mise which python)" ${{ inputs.uv_args }}
+      run: task sync -- ${{ inputs.uv_args }}
+
+    - name: Install Graphviz
+      if: inputs.install_graphviz == 'true'
+      shell: bash
+      run: task ci-deps

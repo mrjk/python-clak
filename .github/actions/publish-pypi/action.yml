@@ -1,7 +1,7 @@
 ---
 name: Publish to PyPI
 description: >-
-  Validate the PyPI API token, then build and publish the checked-out
+  Build and publish the checked-out
   revision with `task publish_pypi` (uv build + uv publish).
   Expects ./.github/actions/setup-ci to have run.
 
@@ -16,23 +16,5 @@ runs:
     - name: Publish to PyPI
       shell: bash
       env:
-        PYPI_TOKEN: ${{ inputs.pypi_token }}
-      run: |
-        set -euo pipefail
-        if [ -z "${PYPI_TOKEN:-}" ]; then
-          echo "::error::PYPI_TOKEN is empty. Add a GitHub Actions *secret*" \
-            "(not a variable) named PYPI_TOKEN on the 'pypi' environment" \
-            "or the repository."
-          exit 1
-        fi
-        case "${PYPI_TOKEN}" in
-          pypi-*) ;;
-          *)
-            echo "::error::PYPI_TOKEN must be a PyPI API token starting" \
-              "with 'pypi-' (from https://pypi.org/manage/account/token/," \
-              "not TestPyPI)."
-            exit 1
-            ;;
-        esac
-        export UV_PUBLISH_TOKEN="${PYPI_TOKEN}"
-        task --output prefixed publish_pypi
+        UV_PUBLISH_TOKEN: ${{ inputs.pypi_token }}
+      run: task --output prefixed publish_pypi
