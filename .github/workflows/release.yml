@@ -7,8 +7,8 @@ name: Release
 #    The branch picked in "Use workflow from" selects the mode:
 #      main/master -> stable release (cz bump)
 #      develop     -> pre-release   (cz bump --prerelease <phase>)
-#    Dry run (default) tests, bumps, and builds on the runner, then shows the
-#    changelog section: nothing is pushed or published.
+#    Dry run (default) skips tests, bumps and builds on the runner, then shows
+#    the next version and changelog section: nothing is pushed or published.
 #
 # 2. Pushing a v* tag (e.g. local `task release-push`): test, then publish
 #    that tag. The bump job is skipped.
@@ -24,7 +24,7 @@ on:
   workflow_dispatch:
     inputs:
       dry_run:
-        description: "Dry run: test, bump, build, show changelog (no push, no publish)"
+        description: "Dry run: bump, build, show changelog; no tests, no push, no publish"
         type: boolean
         default: true
       prerelease:
@@ -48,12 +48,15 @@ permissions:
 jobs:
   test:
     name: Test
+    # Dry run only previews the next version: skip the test gate
+    if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.dry_run) }}
     uses: ./.github/workflows/ci.yml
 
   bump:
     name: Bump and Tag
     needs: test
-    if: github.event_name == 'workflow_dispatch'
+    # Run when test passed or was skipped (dry run), not when it failed
+    if: ${{ !cancelled() && !failure() && github.event_name == 'workflow_dispatch' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write

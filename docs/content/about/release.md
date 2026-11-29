@@ -86,13 +86,13 @@ button: **Actions → Release → Run workflow**.
 | Input | Default | Meaning |
 |-------|---------|---------|
 | Use workflow from | – | `main`/`master`: stable release; `develop`: pre-release; other branches are refused |
-| `dry_run` | **on** | Test, bump, build, and show the changelog section in the run summary; nothing is pushed or published |
+| `dry_run` | **on** | Bump, build, and show the next version and changelog section in the run summary; tests are skipped, nothing is pushed or published |
 | `prerelease` | `alpha` | Pre-release phase on `develop` (`alpha`, `beta`, `rc`) |
 | `increment` | `auto` | Override the increment detected from commits (`PATCH`, `MINOR`, `MAJOR`) |
 
 Jobs:
 
-1. **Test**: full test gate, reused from the **CI** workflow (`ci.yml`, Python 3.10–3.13)
+1. **Test** (skipped on dry run): full test gate, reused from the **CI** workflow (`ci.yml`, Python 3.10–3.13)
 2. **Bump and Tag**: `cz bump --changelog` on the runner, `uv build` (uploaded as
    the `dist-vX.Y.Z` artifact), run summary; if not a dry run, pushes the commit
    and tag together (`git push --atomic`)
