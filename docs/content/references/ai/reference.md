@@ -24,12 +24,15 @@ from clak import (
     Parser, Argument, Command,          # core
     Arg, Opt,                           # optional: positionals vs flags
     SubParser,                          # class behind Command
-    LoggingOptMixin, RichHelpMixin,
+    LoggingOptMixin, RuntimeOptMixin, RichHelpMixin, LongHelpMixin,
     ShowViewMixin, ListViewMixin, PprintViewMixin, DataViewMixin,
     RawViewMixin, MarkdownViewMixin, RstViewMixin, CompositeViewMixin,
     XDGConfFileMixin, XDGDataDirMixin, XDGCacheDirMixin, XDGLogDirMixin,
+    WorkDirMixin,
+    ApiServerMixin, ApiEndpointMixin, ApiServeCmd,   # HTTP API (POC, extra [api])
     CompCmdRender, CompRenderCmdMixin, CompRenderOptMixin,
     OPTIONAL, ZERO_OR_MORE, ONE_OR_MORE, SUPPRESS, RecursiveHelpFormatter,
+    ParserNode,
 )
 from clak.exception import (
     ClakError, ClakUserError, ClakParseError, ClakExitError,
@@ -37,9 +40,12 @@ from clak.exception import (
 )
 from clak.views import ListView, ShowView, PprintView, DataView, RawView, MarkdownView, RstView, CompositeView, ClakView  # not re-exported at clak top-level
 
-# Package layout (implementation): clak.core, clak.runtime, clak.views, clak.comp.
-# Prefer top-level ``from clak import ...``. Old deep paths (clak.parser, clak.nodes,
-# clak.table_formatter, …) remain import-compatible via re-exports.
+# Package layout (implementation): clak.core, clak.runtime, clak.views,
+# clak.comp (mixins), clak.ui (standalone prompts, stdlib only).
+# Prefer top-level ``from clak import ...``. The old deep paths (clak.parser,
+# clak.nodes, clak.table_formatter, ...) and re-export shims were REMOVED;
+# import internals from their real submodule (clak.core.*, clak.runtime.*,
+# clak.views.*) or not at all.
 
 ParserNode is the implementation base; users subclass Parser.
 
@@ -65,9 +71,12 @@ Parent destinations are included when nested.
 On ctx (attached once at execute start):
   ctx.runtime  - core TTY/launch/display/size (eager, local)
   ctx.facts    - optional OS sugar (lazy host/user/distro)
-  ctx.settings - ClakSettings (debug, colors, color_backend, log_colors)
+  ctx.settings - ClakSettings (debug, colors, color_backend, log_colors);
+                 ClakSettings.current() / set_current() replace module globals
   See docs: Runtime and facts. Meta.runtime_narrow_width configures is_narrow.
   CLAK_FACTS_TIMEOUT default 30s for blocking fact resolves (-1 = none).
+  ctx.plugins / ctx.data are plain dicts. ctx.cli_methods and
+  PluginHelpers.hook_register were removed: define cli_hook__<name>.
 
 Useful helpers on self:
   self.show_help() / show_usage()
@@ -114,6 +123,8 @@ class App(Parser):
         help_description = "..."           # else class docstring
         help_epilog = "..."
         help_formatter = RecursiveHelpFormatter  # opt out of colored --help
+        help_collapsed_groups = ["output options"]  # summarized in short --help; [] = off
+        help_all_flag = "--help-all"       # None removes the flag
         help_subcommands = "all"           # default; "top" for immediate children
         help_hide_parent = True            # False: show "tool netmap" paths
         command_groups = (("base", "subcommands (base):"),)
@@ -126,6 +137,7 @@ class App(Parser):
         exception_handlers = [...]         # third-party handlers
         cli_view = ListView                # without mixin flags
         runtime_narrow_width = 80          # ctx.runtime.is_narrow threshold
+        view_yaml_cells = True             # list/dict table cells as YAML
 
 Logging Meta (with LoggingOptMixin):
         log_prefix = __name__
@@ -143,6 +155,9 @@ Views Meta (with view mixins):
         view_cli_options = True | False | ("columns", "format", ...)
         view_sort_columns = ("name",) | "name,-1" | [-1, 1]
         view_sort_mode = "asc" | "desc"
+
+API Meta (with ApiServerMixin): api_host, api_port, api_driver,
+        api_auth_user, api_auth_password, api_docs; api_path on an endpoint.
 
 Config Meta (with XDGConfFileMixin):
         app_name = "myapp"
@@ -200,7 +215,8 @@ MarkdownViewMixin — markdown text; --format view|raw, --line-length
 RstViewMixin — reStructuredText; --format view|raw, --line-length
 CompositeViewMixin — return CompositeView(...); table flags + --line-length + --format-scope first|all
 
-Flags (list/show): --columns, --add-index/--no-add-index,
+Flags (list/show): --yaml-cells/--no-yaml-cells (table cells that are
+  list/dict render as block YAML; --format view only), --columns, --add-index/--no-add-index,
   --expand-keys/--no-expand-keys (list),
   --format view|yaml|json|csv, --sort-columns, --sort-mode,
   --width content|fit|terminal (default fit; no wrap when non-TTY),
@@ -238,6 +254,17 @@ RICH HELP
 
 Colored --help is the Parser default when Rich is installed and stdout is a
 TTY. No mixin required.
+
+SHORT / FULL HELP: --help is short by default: groups in
+Meta.help_collapsed_groups (default "output options" and the propagated
+"parent options") collapse to one line. --help-all prints everything;
+--help-<topic> (e.g. --help-output) prints one group.
+Argument(help_level="advanced") collapses a single flag.
+Meta.help_collapsed_groups = [] restores full output; Meta.help_all_flag =
+None removes --help-all. Parsers own -h/--help (add_help=False internally).
+LongHelpMixin (put before Parser, inherited by subcommands): -h = short,
+--help = full; --help-all and --help-<topic> are not provided
+(Meta.help_split).
 
 class App(Parser):
     class Meta:
@@ -314,6 +341,30 @@ CompRenderOptMixin adds --completion flag instead of a subcommand.
 Shipped capability = emit argcomplete shellcode. Runtime
 argcomplete.autocomplete() during parse is still planned / incomplete —
 do not document it as fully working unless the codebase clearly enables it.
+
+RUNTIME / UI FLAGS
+==============================================================================
+
+RuntimeOptMixin adds --interactive WHEN (auto|always|never), --no-input
+(= --interactive never; conflicts with other WHEN), -y/--yes. Precedence:
+CLI > $CLAK_INTERACTIVE > $CI > TTY. Published as ctx.interactive and
+ctx.assume_yes. clak.ui (UISession, prompt_confirm/text/choice, ...) is
+stdlib-only; clak.comp.ui.ui_session(ctx) binds it to the dispatch ctx.
+Prompts go to stderr.
+
+WorkDirMixin adds -W/--work-dir (resolved path in ctx.work_dir).
+
+==============================================================================
+HTTP API (POC, extra mrjk.clak[api])
+==============================================================================
+
+class App(ApiServerMixin, Parser):
+    add = Command(Add)                  # Add uses ApiEndpointMixin to opt in
+    serve = Command(ApiServeCmd)        # --host --port --auth-user ...
+
+Opted-in commands are served as POST /path/to/cmd with a JSON body; optional
+basic auth; pluggable drivers (FastAPI first). Experimental: do not assume
+stability.
 
 ==============================================================================
 HOOKS & PLUGINS (advanced)

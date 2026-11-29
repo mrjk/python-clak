@@ -41,6 +41,7 @@ pip install mrjk.clak
 # optional: mrjk.clak[config]  (PyYAML for YAML config / --format yaml)
 # optional: mrjk.clak[markdown]  (rich for MarkdownView)
 # optional: mrjk.clak[rst]  (docutils for RstView)
+# optional: mrjk.clak[api]  (fastapi + uvicorn, experimental HTTP API mixins)
 
 ## Minimal app
 
@@ -112,9 +113,12 @@ class Meta:
 | Plain / markdown / rst text | RawViewMixin / MarkdownViewMixin / RstViewMixin |
 | Primary table + extras | CompositeViewMixin + return CompositeView(...) |
 | Colored --help | default when Rich + TTY (mrjk.clak[markdown]); opt out Meta.help_formatter = RecursiveHelpFormatter |
+| Short --help (default) / full help | --help-all, --help-<topic>; LongHelpMixin: -h short, --help full |
 | Nested --help listing | Meta.help_subcommands = "all" (default) or "top"; Meta.help_hide_parent = True (default) hides parent path |
 | -v logging + self.logger | LoggingOptMixin |
 | XDG paths + load config file | XDGConfFileMixin (--conf-file → ctx.config); XDGDataDirMixin / XDGCacheDirMixin / XDGLogDirMixin (one flag each) |
+| --interactive / --no-input / -y; -W/--work-dir | RuntimeOptMixin; WorkDirMixin |
+| Serve commands over HTTP (experimental) | ApiServerMixin / ApiEndpointMixin / ApiServeCmd |
 | Emit shell completion script | CompCmdRender as a Command |
 | TTY / size / color on ctx | ctx.runtime (core); optional ctx.facts (host/user/distro); ctx.settings (CLAK_* flags) |
 
@@ -127,6 +131,8 @@ Completion: generates argcomplete shellcode; runtime autocomplete during parse i
 
 ## Anti-patterns (do not generate)
 
+- Importing removed internals (clak.parser, clak.nodes, clak.plugins, ...);
+  use `from clak import ...`
 - from clak import ListView  # wrong; use from clak.views import ListView
   Prefer mixins: from clak import ListViewMixin
 - Calling .dispatch() after App() unless you used parse=False
