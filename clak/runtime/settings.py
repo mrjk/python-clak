@@ -149,11 +149,10 @@ class ClakSettings:
 
         register_clak_log_levels()
 
-        if self.colors:
-            coloredlogs = optional("coloredlogs")
-            if coloredlogs is not None:
-                apply_coloredlogs_defaults(coloredlogs)
-                coloredlogs.install(level="DEBUG")
+        coloredlogs = optional("coloredlogs") if self.colors else None
+        if coloredlogs is not None:
+            apply_coloredlogs_defaults(coloredlogs)
+            coloredlogs.install(level="DEBUG")
         else:
             logging.basicConfig(
                 level=logging.DEBUG,

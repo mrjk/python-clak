@@ -47,8 +47,14 @@ def test_invalid_logging_configuration_is_rejected(logging_mixin):
         logging_mixin.assemble_user_config([["LOUD|app"]])
 
     tiers = logging_mixin.assemble_user_config([["INFO|app"]])
-    with pytest.raises(ClakAppError, match="Verbosity must be between"):
-        logging_mixin.select_user_config(tiers, req=1)
+    with pytest.raises(ClakAppError, match="non-negative"):
+        logging_mixin.select_user_config(tiers, req=-1)
+
+
+def test_excess_verbosity_is_clamped(logging_mixin):
+    tiers = logging_mixin.assemble_user_config([["INFO|app"]])
+    selected = logging_mixin.select_user_config(tiers, req=5)
+    assert selected.config["app"]["level"] == logging.INFO
 
 
 def test_logger_configuration_filters_to_stderr(capsys):

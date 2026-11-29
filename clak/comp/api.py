@@ -199,6 +199,10 @@ def _iter_nodes(node):
         yield from _iter_nodes(child)
 
 
+# Options that must never be driven from a request body.
+_FORBIDDEN_DESTS = frozenset({"help", "version", "work_dir"})
+
+
 def _body_to_argv(parser: argparse.ArgumentParser, body: dict) -> list[str]:
     """Turn ``{dest: value}`` into argv tokens using the parser's actions."""
     actions = {a.dest: a for a in parser._actions}
@@ -207,25 +211,45 @@ def _body_to_argv(parser: argparse.ArgumentParser, body: dict) -> list[str]:
         raise ClakParseError(f"Unknown argument(s): {', '.join(sorted(unknown))}")
 
     argv: list[str] = []
+    positionals: list[str] = []
     for dest, value in body.items():
         action = actions[dest]
+        if dest in _FORBIDDEN_DESTS or isinstance(
+            action, (argparse._HelpAction, argparse._VersionAction)
+        ):
+            raise ClakParseError(f"Argument not allowed over the API: {dest}")
+        if value is None:
+            raise ClakParseError(f"Argument {dest!r} must not be null")
         flag = action.option_strings[0] if action.option_strings else None
         if action.nargs == 0:  # store_true / store_false / count / ...
-            if value and flag is not None:
+            if flag is None:
+                continue
+            if isinstance(action, argparse.BooleanOptionalAction):
+                negative = next(
+                    (o for o in action.option_strings if o.startswith("--no-")), None
+                )
+                if value:
+                    argv.append(flag)
+                elif negative:
+                    argv.append(negative)
+            elif value:
                 argv.extend(
                     [flag] * (value if isinstance(value, int) and value > 1 else 1)
                 )
             continue
         values = value if isinstance(value, list) else [value]
         if flag is None:
-            argv.extend(str(v) for v in values)
+            for v in map(str, values):
+                if v.startswith("-"):
+                    raise ClakParseError(f"Invalid value for {dest!r}: {v!r}")
+                positionals.append(v)
         elif action.nargs in (None, "?"):
             for v in values:  # repeatable for append actions
-                argv.extend([flag, str(v)])
+                argv.append(f"{flag}={v}")
         else:
             argv.append(flag)
-            argv.extend(str(v) for v in values)
-    return argv
+            argv.extend(f"{v}" for v in values)
+    return argv + positionals
 
 
 class ApiServerMixin:
@@ -265,6 +289,8 @@ class ApiServerMixin:
                 data = self.cli_execute(args=args)
         except argparse.ArgumentError as err:
             raise ApiError(422, str(err)) from err
+        except SystemExit as err:  # argparse exits on bad input / --help
+            raise ApiError(422, "Invalid arguments") from err
         except ClakParseError as err:
             raise ApiError(422, str(err)) from err
         except ClakUserError as err:

@@ -768,3 +768,11 @@ def test_yaml_cells_unknown_objects_stringified():
 
     out = TableShowFormatter().render({"x": [Obj()]}, width="min")
     assert "- obj!" in out
+
+
+def test_cell_sort_key_ignores_unicode_digits():
+    from clak.views.columns import _cell_sort_key
+
+    assert _cell_sort_key("12") == (0, 12)
+    assert _cell_sort_key("-3") == (0, -3)
+    assert _cell_sort_key("²")[0] == 1  # not an int: sorts as text

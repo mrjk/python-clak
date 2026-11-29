@@ -230,7 +230,8 @@ def _cell_sort_key(value):
     if isinstance(value, (int, float)):
         return (0, value)
     text = "" if value is None else str(value)
-    if text.isdigit() or (text.startswith("-") and text[1:].isdigit()):
+    digits = text[1:] if text.startswith("-") else text
+    if digits.isascii() and digits.isdigit():
         return (0, int(text))
     return (1, text.lower())
 

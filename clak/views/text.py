@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import textwrap
-
 from clak._optional import require
 from clak.runtime.rich_style import (
     make_rich_console,
@@ -16,6 +14,7 @@ from clak.views.base import (
     ClakView,
     pformat_truncated,
     resolve_line_length,
+    wrap_lines,
 )
 from clak.views.settings import MarkdownSettings, MarkupSettings, TextSettings
 
@@ -38,7 +37,7 @@ def _wrap_text(
     )
     if not wrap or budget is None:
         return text
-    return textwrap.fill(text, width=budget, replace_whitespace=False)
+    return wrap_lines(text, budget)
 
 
 _FG_MARKDOWN_CLS = None
@@ -122,7 +121,7 @@ def render_rst_text(text: str, line_length=None, term_width=None, stdout_tty=Non
     )
     plain = _rst_doctree_to_text(document).strip()
     if wrap and budget is not None:
-        return textwrap.fill(plain, width=budget, replace_whitespace=False)
+        return wrap_lines(plain, budget)
     return plain
 
 

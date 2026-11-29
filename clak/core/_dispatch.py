@@ -216,7 +216,7 @@ class Dispatcher:
 
             hook_list.update(walk_node._cli_hooks)
 
-            ctx.cli_parent = hierarchy[-2] if len(hierarchy) > 1 else None
+            ctx.cli_parent = hierarchy[idx - 1] if idx > 0 else None
             ctx.cli_parents = hierarchy[:idx]
             ctx.cli_children = dict(walk_node.children)
             ctx.cli_last = last_node

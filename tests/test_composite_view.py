@@ -388,3 +388,46 @@ def test_composite_line_length_reaches_text_sections():
         line_length=30, term_width=200, stdout_tty=True, stdout=False
     )
     assert max(len(line) for line in out.splitlines()) <= 30
+
+
+def test_composite_invalid_markup_in_title_renders_literally(monkeypatch):
+    pytest.importorskip("rich")
+    from clak.runtime.settings import CLAK_COLOR_BACKEND_ENV
+    from clak.views import CompositeView
+    from clak.views.base import strip_ansi
+
+    monkeypatch.setenv(CLAK_COLOR_BACKEND_ENV, "auto")
+    out = CompositeView(
+        [("a", ListView([{"n": 1}]), {"title": "Results [/x]"})], width="min"
+    ).render(stdout=False)
+    assert "Results [/x]" in strip_ansi(out)
+
+
+@pytest.mark.parametrize("alias", ["table", "view"])
+def test_composite_format_alias_is_accepted(alias):
+    from clak.views import CompositeView
+
+    out = CompositeView([("a", ListView([{"n": 1}]), {})], format=alias).render(
+        stdout=False
+    )
+    assert "n" in out
+
+
+def test_composite_format_without_section_support_is_rejected():
+    from clak.views import CompositeView
+    from clak.views.formatters import FORMATTERS, Formatter, register_formatter
+
+    class Odd(Formatter):
+        name = "odd"
+
+        def emit(self, data, settings):
+            return "odd"
+
+    register_formatter(Odd())
+    try:
+        with pytest.raises(ValueError, match="cannot render sections"):
+            CompositeView([("a", ListView([{"n": 1}]), {})], format="odd").render(
+                stdout=False
+            )
+    finally:
+        FORMATTERS.pop("odd", None)

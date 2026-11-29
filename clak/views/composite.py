@@ -15,6 +15,7 @@ from clak.views.base import (
     resolve_view_width,
     strip_ansi,
 )
+from clak.views.formatters import get_formatter
 from clak.views.serialize import dump
 from clak.views.settings import CompositeSettings
 
@@ -50,18 +51,35 @@ def _as_section_meta(raw) -> dict:
     return meta
 
 
+def _escape_markup(text: str) -> str:
+    """Escape *text* for Rich markup (no-op when Rich is not in use)."""
+    if not color_backend_uses_rich():
+        return text
+    from rich.markup import escape
+
+    return escape(text)
+
+
+def _render_markup(text: str, wrap: str = "{}") -> str:
+    """Render *text* as Rich markup inside *wrap*; literal text if invalid."""
+    try:
+        return render_markup_text(wrap.format(text))
+    except Exception:  # rich.errors.MarkupError (rich is optional)
+        return render_markup_text(wrap.format(_escape_markup(text)))
+
+
 def _format_section_header(meta: Mapping) -> str:
     """Human header: ``=== Title ===`` then optional description (Rich markup)."""
     lines = []
     title = meta.get("title")
     if title:
         if color_backend_uses_rich():
-            lines.append(render_markup_text(f"[dim]===[/dim] {title} [dim]===[/dim]"))
+            lines.append(_render_markup(title, "[dim]===[/dim] {} [dim]===[/dim]"))
         else:
             lines.append(f"=== {title} ===")
     description = meta.get("description")
     if description:
-        lines.append(render_markup_text(description))
+        lines.append(_render_markup(description))
     return "\n".join(lines)
 
 
@@ -128,12 +146,14 @@ class CompositeView(ClakView):
 
         primary_name, primary_view, _ = self._resolve_primary(sections)
 
+        fmt = get_formatter(fmt).name  # resolves aliases such as ``table``
         if fmt == "view":
             return self._render_view(sections, settings, primary_name)
 
-        if fmt not in OUTPUT_FORMATS - {"view"}:
+        if fmt not in OUTPUT_FORMATS:
             raise ValueError(
-                f"Unsupported format {fmt!r}, choose one of: {sorted(OUTPUT_FORMATS)}"
+                f"Format {fmt!r} cannot render sections, "
+                f"choose one of: {sorted(OUTPUT_FORMATS)}"
             )
 
         if scope == "first":

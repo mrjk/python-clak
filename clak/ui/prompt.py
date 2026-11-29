@@ -90,8 +90,11 @@ class ConfirmPrompt(UIComponent):
         hint = {True: "[Y/n]", False: "[y/N]", None: "[y/n]"}[self.default]
         while True:
             raw = self.readline(f"{self.message} {hint} ").strip().lower()
-            if not raw and self.default is not None:
+            if not raw and self.default is not None and not self.dangerous:
                 return self.default
+            if not raw and self.dangerous:
+                self.write("An explicit yes or no is required.")
+                continue
             if raw in TRUE_WORDS:
                 return True
             if raw in FALSE_WORDS:
@@ -132,9 +135,12 @@ class ChoicePrompt(UIComponent):
         suffix = f" [{self.default}]" if self.default is not None else ""
         for _ in range(self.max_tries):
             raw = self.readline(f"Choice{suffix}: ").strip()
-            if not raw and self.default is not None:
+            if not raw and self.default is not None and not self.dangerous:
                 return self.default
-            if raw.isdigit() and 1 <= int(raw) <= len(self.choices):
+            if not raw and self.dangerous:
+                self.write("An explicit yes or no is required.")
+                continue
+            if raw.isascii() and raw.isdigit() and 1 <= int(raw) <= len(self.choices):
                 return self.choices[int(raw) - 1]
             for item in self.choices:
                 if str(item) == raw:

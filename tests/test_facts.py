@@ -146,3 +146,11 @@ def test_identity_numeric_without_nss_names(monkeypatch):
     # timeout 0 -> names fallback without calling pwd/grp successfully forced
     assert facts.user_name is None
     assert facts.groups == {}
+
+
+def test_run_blocking_returns_at_timeout_without_joining_worker():
+    facts = detect_facts(timeout=0.1)
+    start = time.monotonic()
+    out = facts.run_blocking("slow", lambda: time.sleep(2) or "late", "fallback")
+    assert out == "fallback"
+    assert time.monotonic() - start < 1.0

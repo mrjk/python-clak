@@ -137,3 +137,13 @@ def test_resolve_view_width_modes():
         "fit",
         80,
     )
+
+
+def test_wrap_lines_keeps_breaks_and_indent():
+    from clak.views.base import wrap_lines
+
+    text = "short\n\n  " + "word " * 10 + "\n- item"
+    out = wrap_lines(text, 20).split("\n")
+    assert out[0] == "short" and out[1] == "" and out[-1] == "- item"
+    assert all(len(line) <= 20 for line in out)
+    assert all(line.startswith("  ") for line in out[2:-1])

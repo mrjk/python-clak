@@ -307,6 +307,27 @@ def resolve_line_length(
     return True, min(term, int(parsed))
 
 
+def wrap_lines(text: str, width: int) -> str:
+    """Wrap each line of *text* to *width*, keeping line breaks and indentation."""
+    out = []
+    for line in text.split("\n"):
+        indent = line[: len(line) - len(line.lstrip())]
+        if len(line) <= width or not line.strip():
+            out.append(line)
+            continue
+        out.append(
+            textwrap.fill(
+                line.strip(),
+                width=width,
+                initial_indent=indent,
+                subsequent_indent=indent,
+                break_long_words=False,
+                break_on_hyphens=False,
+            )
+        )
+    return "\n".join(out)
+
+
 def pformat_truncated(data, line_length=None, term_width=None, stdout_tty=None, **_):
     """Pretty-print *data*, optionally wrapping to the resolved line length."""
     wrap, budget = resolve_line_length(
@@ -316,4 +337,4 @@ def pformat_truncated(data, line_length=None, term_width=None, stdout_tty=None, 
         return pformat(data)
 
     formatted = pformat(data, width=budget)
-    return textwrap.fill(formatted, width=budget)
+    return wrap_lines(formatted, budget)

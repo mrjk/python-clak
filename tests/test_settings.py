@@ -97,3 +97,15 @@ def test_settings_current_is_cached_and_replaceable():
     finally:
         ClakSettings.set_current(previous)
     assert ClakSettings.current() is original
+
+
+def test_apply_debug_logging_falls_back_without_coloredlogs(monkeypatch):
+    import logging
+
+    use_settings(monkeypatch, debug=True, colors=True)
+    monkeypatch.setattr("clak.runtime.settings._DEBUG_LOGGING_APPLIED", False)
+    monkeypatch.setattr("clak.runtime.settings.optional", lambda name: None)
+    calls = []
+    monkeypatch.setattr(logging, "basicConfig", lambda **kw: calls.append(kw))
+    apply_debug_logging()
+    assert calls and calls[0]["level"] == logging.DEBUG
