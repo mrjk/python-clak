@@ -1,9 +1,10 @@
+---
 title: Guides
 nav:
   - Installation: install.md
   - Quickstart: quickstart.md
   - Learn:
-    - Getting started: guide_101.md
-    - Nested commands: guide_102.md
-    - Customization: guide_103.md
-    - Components: guide_104.md
+      - Getting started: guide_101.md
+      - Nested commands: guide_102.md
+      - Customization: guide_103.md
+      - Components: guide_104.md
