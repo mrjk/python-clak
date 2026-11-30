@@ -19,6 +19,7 @@ from clak._optional import optional
 from clak.common import replace_tabs
 from clak.runtime.settings import ClakSettings, view_colors_enabled
 from clak.views.base import (
+    DEFAULT_FORMAT,
     DEFAULT_WIDTH_MODE,
     DEFAULT_WRAP_MODE,
     OUTPUT_FORMATS,
@@ -26,14 +27,14 @@ from clak.views.base import (
     strip_ansi,
 )
 from clak.views.columns import (
-    default_sort_columns,
+    DEFAULT_SORT_MODE,
     normalize_wrap,
     normalize_wrap_min,
     resolve_column_index,
     resolve_column_keys,
     sort_table_rows,
 )
-from clak.views.serialize import dump, dump_csv, dump_yaml
+from clak.views.serialize import check_format, dump, dump_csv, dump_yaml
 
 
 def _new_table(colors=None):
@@ -60,10 +61,7 @@ def _new_table(colors=None):
 
 def format_structured(rows, headers, fmt):
     """Render tabular rows as yaml, json, or csv (newline-terminated)."""
-    if fmt not in OUTPUT_FORMATS - {"view"}:
-        raise ValueError(
-            f"Unsupported format {fmt!r}, choose one of: {sorted(OUTPUT_FORMATS)}"
-        )
+    check_format(fmt, OUTPUT_FORMATS - {DEFAULT_FORMAT}, OUTPUT_FORMATS)
     if fmt == "csv":
         return dump_csv(rows, headers)
     return dump([dict(zip(headers, row)) for row in rows], fmt) + "\n"
@@ -242,19 +240,22 @@ def _apply_column_wrap(table, mode, term_width, wrap_fields, wrap_min):
     table._max_width = max_width
 
 
+_TABLE_DEFAULTS = {
+    "columns": None,
+    "format": DEFAULT_FORMAT,
+    "sort_columns": None,
+    "sort_mode": DEFAULT_SORT_MODE,
+    "width": DEFAULT_WIDTH_MODE,
+    "wrap": DEFAULT_WRAP_MODE,
+    "wrap_min": None,
+    "yaml_cells": True,
+}
+
+
 class _TableFormatter(ABC):
     "Table view"
 
-    view_options = {
-        "columns": None,
-        "format": "view",
-        "sort_columns": None,
-        "sort_mode": "asc",
-        "width": DEFAULT_WIDTH_MODE,
-        "wrap": "last",
-        "wrap_min": None,
-        "yaml_cells": True,
-    }
+    view_options = dict(_TABLE_DEFAULTS)
 
     def __init__(self, data=None, columns=None, **view_options):
 
@@ -285,11 +286,11 @@ class _TableFormatter(ABC):
         _view_options = dict(self.view_options)
         _view_options.update(view_options)
 
-        fmt = _view_options.pop("format", "view") or "view"
+        fmt = _view_options.pop("format", DEFAULT_FORMAT) or DEFAULT_FORMAT
         sort_columns = _view_options.pop("sort_columns", None)
-        sort_mode = _view_options.pop("sort_mode", "asc") or "asc"
+        sort_mode = _view_options.pop("sort_mode", None)
         width = _view_options.pop("width", DEFAULT_WIDTH_MODE)
-        wrap = _view_options.pop("wrap", "last")
+        wrap = _view_options.pop("wrap", DEFAULT_WRAP_MODE)
         wrap_min = _view_options.pop("wrap_min", None)
         term_width = _view_options.pop("term_width", None)
         stdout_tty = _view_options.pop("stdout_tty", None)
@@ -302,13 +303,8 @@ class _TableFormatter(ABC):
         )
         self.validate_table_data(data_table)
 
-        if sort_columns is None and headers:  # [] = keep the input order
-            sort_columns = default_sort_columns(headers)
-
-        if sort_columns:
-            data_table = sort_table_rows(
-                data_table, headers, sort_columns, sort_mode=sort_mode
-            )
+        # None = default (first column), [] = keep the input order
+        data_table = sort_table_rows(data_table, headers, sort_columns, sort_mode)
 
         if fmt != "view":
             return format_structured(data_table, headers, fmt)
@@ -385,18 +381,7 @@ def _plain(value):
 class TableShowFormatter(_TableFormatter):
     "Table show item"
 
-    view_options = {
-        "add_index": True,
-        "columns": None,
-        "remove_tabs": True,
-        "format": "view",
-        "sort_columns": None,
-        "sort_mode": "asc",
-        "width": DEFAULT_WIDTH_MODE,
-        "wrap": "last",
-        "wrap_min": None,
-        "yaml_cells": True,
-    }
+    view_options = {**_TABLE_DEFAULTS, "add_index": True, "remove_tabs": True}
 
     def process_table(
         self,
@@ -459,17 +444,10 @@ class TableListFormatter(_TableFormatter):
     "Table list items"
 
     view_options = {
+        **_TABLE_DEFAULTS,
         "add_index": None,
-        "columns": None,
         "expand_keys": True,
         "remove_tabs": True,
-        "format": "view",
-        "sort_columns": None,
-        "sort_mode": "asc",
-        "width": DEFAULT_WIDTH_MODE,
-        "wrap": "last",
-        "wrap_min": None,
-        "yaml_cells": True,
     }
 
     def process_table(

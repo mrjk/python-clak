@@ -7,10 +7,10 @@ Producers (``RuntimeOptMixin``, your own flags, tests) store settings with
 
 from dataclasses import replace
 
+from clak.common import UI_SETTINGS_KEY
 from clak.exception import ClakUserError
 from clak.ui import UIAbort, UINoInputError, UIPolicy, UISession, detect_interactive
 
-UI_SETTINGS_KEY = "ui_settings"
 POLICY_KEYS = ("interactive", "assume_yes", "hint", "yes_hint", "responders")
 
 
@@ -33,8 +33,7 @@ def set_ui_settings(ctx, **values) -> dict:
 
 
 def _ui_settings(ctx) -> dict:
-    plugins = getattr(ctx, "plugins", None) or {}
-    return dict(plugins.get(UI_SETTINGS_KEY) or {})
+    return dict(getattr(ctx, "ui_settings", None) or {})
 
 
 def ui_policy(ctx, **overrides) -> UIPolicy:

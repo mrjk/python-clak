@@ -17,9 +17,9 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Any, Literal
 
+from clak.common import Sentinel
 from clak.exception import ClakAppError
 from clak.views.columns import (
-    default_sort_columns,
     resolve_column_keys,
     sort_row_order,
 )
@@ -39,19 +39,7 @@ class ViewDataError(ClakAppError, ValueError):
     """A ``cli_run`` payload does not fit the view contract (developer bug)."""
 
 
-class _Missing:
-    """Sentinel: the cell does not exist in its source row."""
-
-    __slots__ = ()
-
-    def __repr__(self):
-        return "MISSING"
-
-    def __bool__(self):
-        return False
-
-
-MISSING: Any = _Missing()
+MISSING: Any = Sentinel("MISSING")  # the cell does not exist in its source row
 
 
 def _is_seq(value) -> bool:
@@ -171,16 +159,14 @@ class Dataset:
         ]
         return replace(self, columns=tuple(keys), rows=tuple(map(tuple, rows)))
 
-    def sort(self, sort_columns=None, mode: str = "asc") -> Dataset:
+    def sort(self, sort_columns=None, mode: str | None = None) -> Dataset:
         """Sort rows (``list`` kind) by column specs; default: first column.
 
         ``[]`` keeps the input order. Missing cells sort as empty.
         """
         if self.kind != "list" or not self.rows:
             return self
-        if sort_columns is None:
-            sort_columns = default_sort_columns(self.columns)
-        if not sort_columns:
+        if sort_columns is not None and not sort_columns:
             return self
         plain = [["" if c is MISSING else c for c in row] for row in self.rows]
         order = sort_row_order(plain, list(self.columns), sort_columns, mode)
@@ -190,7 +176,7 @@ class Dataset:
             index=None if self.index is None else tuple(self.index[p] for p in order),
         )
 
-    def sort_fields(self, sort_columns=None, mode: str = "asc") -> Dataset:
+    def sort_fields(self, sort_columns=None, mode: str | None = None) -> Dataset:
         """Sort the fields of a ``one`` dataset as ``(Key|Index, Value)`` rows.
 
         Specs address those two columns (``1``/``Key`` = name, ``2``/``Value``).
@@ -198,9 +184,7 @@ class Dataset:
         if self.kind != "one" or not self.columns:
             return self
         headers = ["Key" if self.row_type == "mapping" else "Index", "Value"]
-        if sort_columns is None:
-            sort_columns = default_sort_columns(headers)
-        if not sort_columns:
+        if sort_columns is not None and not sort_columns:
             return self
         pairs = [
             [col, "" if val is MISSING else val]

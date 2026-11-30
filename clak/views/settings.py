@@ -21,6 +21,7 @@ from typing import Any, ClassVar
 from clak.exception import ClakAppError
 from clak.views.base import (
     DATA_FORMATS,
+    DEFAULT_FORMAT,
     DEFAULT_LINE_LENGTH,
     DEFAULT_WIDTH_MODE,
     DEFAULT_WRAP_MODE,
@@ -31,6 +32,8 @@ from clak.views.base import (
     parse_line_length,
 )
 from clak.views.columns import (
+    DEFAULT_SORT_MODE,
+    SORT_MODES,
     normalize_columns,
     normalize_sort_columns,
     normalize_wrap,
@@ -169,7 +172,7 @@ class TableSettings(ViewSettings):
         flag=BOOL_FLAG,
     )
     format: Any = opt(
-        "view",
+        DEFAULT_FORMAT,
         help="Output format (default: view table)",
         meta_help="Default output format: view, yaml, json, or csv",
         flag={"choices": FormatChoices()},
@@ -187,10 +190,10 @@ class TableSettings(ViewSettings):
         normalize=normalize_sort_columns,
     )
     sort_mode: str = opt(
-        "asc",
+        DEFAULT_SORT_MODE,
         help="Sort direction (default: asc)",
         meta_help="Default sort mode: asc or desc",
-        flag={"choices": ["asc", "desc"]},
+        flag={"choices": sorted(SORT_MODES)},
     )
     wrap: Any = opt(
         DEFAULT_WRAP_MODE,

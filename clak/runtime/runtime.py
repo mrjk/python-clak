@@ -144,6 +144,13 @@ def _force_color_level() -> str | None:
     return None
 
 
+def _term_env() -> tuple[str, bool]:
+    """``(lowercased TERM, True when COLORTERM advertises truecolor)``."""
+    term = (os.environ.get("TERM") or "").lower()
+    colorterm = (os.environ.get("COLORTERM") or "").lower()
+    return term, colorterm in {"truecolor", "24bit"}
+
+
 def _detect_color_level(
     stdout_tty: bool,
 ) -> str:
@@ -157,12 +164,11 @@ def _detect_color_level(
     if not stdout_tty:
         return COLOR_NONE
 
-    term = (os.environ.get("TERM") or "").lower()
+    term, truecolor = _term_env()
     if term in {"", "dumb"}:
         return COLOR_NONE
 
-    colorterm = (os.environ.get("COLORTERM") or "").lower()
-    if colorterm in {"truecolor", "24bit"}:
+    if truecolor:
         return COLOR_TRUECOLOR
     if "256" in term or term.endswith("256color"):
         return COLOR_256
@@ -174,7 +180,7 @@ def _hyperlinks_support(
 ) -> bool:
     if not stdout_tty:
         return False
-    term = (os.environ.get("TERM") or "").lower()
+    term, truecolor = _term_env()
     if term in {"", "dumb"}:
         return False
 
@@ -192,10 +198,7 @@ def _hyperlinks_support(
         except ValueError:
             pass
 
-    colorterm = (os.environ.get("COLORTERM") or "").lower()
-    if colorterm in {"truecolor", "24bit"}:
-        return True
-    return False
+    return truecolor
 
 
 def _resolve_pager() -> str | None:

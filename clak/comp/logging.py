@@ -99,6 +99,24 @@ register_clak_log_levels()
 
 logger = logging.getLogger(__name__)
 
+# Available ``--log-format`` styles: name -> logging.Formatter options.
+LOG_FORMATTERS = {
+    "default": {"format": LOG_FORMAT},
+    "extended": {
+        "format": "[%(levelname)8s] %(name)s: %(message)s",
+        "datefmt": "%H:%M:%S",
+    },
+    "audit": {
+        "format": "%(asctime)s.%(msecs)03d [%(levelname)s] %(name)s: %(message)s",
+        "datefmt": "%Y-%m-%d %H:%M:%S",
+    },
+    "debug": {
+        "format": "%(msecs)03d %(levelname)8s %(name)-30s %(message)-80s"
+        "\t[%(filename)s/%(funcName)s:%(lineno)d]",
+        "datefmt": "%H:%M:%S",
+    },
+}
+
 DEFAULT_LOG_LEVEL = logging.WARNING
 DEFAULT_LOG_LEVELS = [
     ["INFO|clak"],
@@ -147,30 +165,8 @@ def get_app_logger(
 
     # Define formatters
     formatters = {
-        "default": {
-            "()": fclass,
-            "format": LOG_FORMAT,
-            **formatter_kwargs,
-        },
-        "extended": {
-            "()": fclass,
-            "format": "[%(levelname)8s] %(name)s: %(message)s",
-            "datefmt": "%H:%M:%S",
-            **formatter_kwargs,
-        },
-        "audit": {
-            "()": fclass,
-            "format": "%(asctime)s.%(msecs)03d [%(levelname)s] %(name)s: %(message)s",
-            "datefmt": "%Y-%m-%d %H:%M:%S",
-            **formatter_kwargs,
-        },
-        "debug": {
-            "()": fclass,
-            "format": "%(msecs)03d %(levelname)8s %(name)-30s %(message)-80s"
-            "\t[%(filename)s/%(funcName)s:%(lineno)d]",
-            "datefmt": "%H:%M:%S",
-            **formatter_kwargs,
-        },
+        name: {"()": fclass, **spec, **formatter_kwargs}
+        for name, spec in LOG_FORMATTERS.items()
     }
 
     # Assert arguments
@@ -230,7 +226,7 @@ class LoggingOptMixin:
 
     log_format = Argument(
         "--log-format",
-        choices=["default", "extended", "audit", "debug"],
+        choices=list(LOG_FORMATTERS),
         help="Set log formatter",
         default="default",
     )

@@ -16,6 +16,7 @@ from clak.views.base import (
     resolve_line_length,
     wrap_lines,
 )
+from clak.views.serialize import check_format
 from clak.views.settings import MarkdownSettings, MarkupSettings, TextSettings
 
 
@@ -202,10 +203,7 @@ class _MarkupView(_TextSectionMixin, ClakView):
     def to_text(self, payload, settings):
         text = _as_text(payload)
         fmt = settings.pop("format", None) or "view"
-        if fmt not in TEXT_FORMATS:
-            raise ValueError(
-                f"Unsupported format {fmt!r}, choose one of: {sorted(TEXT_FORMATS)}"
-            )
+        check_format(fmt, TEXT_FORMATS)
         if fmt == "raw":
             return _wrap_text(text, **settings)
         return self.render_markup(text, settings)

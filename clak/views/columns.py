@@ -11,6 +11,7 @@ from collections.abc import Mapping
 from clak.views.base import WRAP_MODES
 
 SORT_MODES = frozenset({"asc", "desc"})
+DEFAULT_SORT_MODE = "asc"
 
 
 def parse_columns(value):
@@ -155,7 +156,7 @@ def normalize_wrap_min(value):
     )
 
 
-def normalize_sort_mode(mode, default="asc"):
+def normalize_sort_mode(mode, default=DEFAULT_SORT_MODE):
     """Return True when sort order is descending."""
     if mode is None:
         mode = default
@@ -236,12 +237,18 @@ def _cell_sort_key(value):
     return (1, text.lower())
 
 
-def sort_row_order(rows, headers, sort_columns, sort_mode="asc"):
-    """Row positions of *rows* in sorted order (stable; empty spec: identity)."""
+def sort_row_order(rows, headers, sort_columns, sort_mode=None):
+    """Row positions of *rows* in sorted order (stable).
+
+    ``sort_columns=None`` sorts by the first column (:func:`default_sort_columns`);
+    an empty spec keeps the input order. A falsy *sort_mode* means ascending.
+    """
+    if sort_columns is None:
+        sort_columns = default_sort_columns(headers)
     if not sort_columns or not rows:
         return list(range(len(rows)))
 
-    reverse = normalize_sort_mode(sort_mode)
+    reverse = normalize_sort_mode(sort_mode or DEFAULT_SORT_MODE)
     indexes = [resolve_column_index(col, headers) for col in sort_columns]
 
     def key_fn(pos):
@@ -251,9 +258,9 @@ def sort_row_order(rows, headers, sort_columns, sort_mode="asc"):
     return sorted(range(len(rows)), key=key_fn, reverse=reverse)
 
 
-def sort_table_rows(rows, headers, sort_columns, sort_mode="asc"):
+def sort_table_rows(rows, headers, sort_columns, sort_mode=None):
     """Sort tabular rows by one or more header names or indexes."""
-    if not sort_columns or not rows:
+    if not rows:
         return rows
     order = sort_row_order(rows, headers, sort_columns, sort_mode)
     return [rows[pos] for pos in order]

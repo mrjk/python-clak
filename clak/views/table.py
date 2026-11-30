@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
-from clak.views.base import OUTPUT_FORMATS, ClakView
+from clak.views.base import DEFAULT_FORMAT, OUTPUT_FORMATS, ClakView
+from clak.views.columns import DEFAULT_SORT_MODE
 from clak.views.dataset import DEFAULT_COLUMN_SCAN, Dataset, ViewDataError
 from clak.views.formatters import render_payload
+from clak.views.serialize import STRUCTURED_FORMATS, check_format
 from clak.views.settings import ListSettings, ShowSettings, TableSettings
 
 
@@ -42,14 +44,11 @@ def format_show_payload(
     fmt,
     columns=None,
     sort_columns=None,
-    sort_mode="asc",
+    sort_mode=DEFAULT_SORT_MODE,
     add_index=True,
 ):
     """Render a single show payload as yaml, json, or csv."""
-    if fmt not in OUTPUT_FORMATS - {"view"}:
-        raise ValueError(
-            f"Unsupported format {fmt!r}, choose one of: {sorted(OUTPUT_FORMATS)}"
-        )
+    check_format(fmt, OUTPUT_FORMATS - {DEFAULT_FORMAT}, OUTPUT_FORMATS)
     settings = {
         "columns": columns,
         "sort_columns": sort_columns,
@@ -64,7 +63,7 @@ def format_list_payload(
     fmt,
     columns=None,
     sort_columns=None,
-    sort_mode="asc",
+    sort_mode=DEFAULT_SORT_MODE,
     column_scan=DEFAULT_COLUMN_SCAN,
 ):
     """Render a list payload as yaml or json with original values.
@@ -74,8 +73,7 @@ def format_list_payload(
     Sort is applied to the projected payload before serialization.
     Non-tabular payloads (e.g. a list of scalars) are dumped as-is.
     """
-    if fmt not in {"json", "yaml"}:
-        raise ValueError(f"Unsupported format {fmt!r}, choose one of: ['json', 'yaml']")
+    check_format(fmt, STRUCTURED_FORMATS)
     settings = {
         "columns": columns,
         "sort_columns": sort_columns,
@@ -126,6 +124,10 @@ class TableView(ClakView):
         child = self.section_settings(settings, primary=primary, fmt="csv")
         return self.to_string(**child).rstrip("\n")
 
+    def to_text(self, payload, settings):
+        fmt = settings.pop("format", None) or DEFAULT_FORMAT
+        return render_payload(payload, self.kind, fmt, settings, self.column_scan)
+
 
 class ShowView(TableView):
     "Render show data"
@@ -133,10 +135,6 @@ class ShowView(TableView):
     settings_class = ShowSettings
     kind = "one"
     section_kind = "show"
-
-    def to_text(self, payload, settings):
-        fmt = settings.pop("format", None) or "view"
-        return render_payload(payload, self.kind, fmt, settings)
 
 
 class ListView(TableView):
@@ -151,7 +149,3 @@ class ListView(TableView):
     kind = "list"
     section_kind = "list"
     section_primary_keys = TableView.section_primary_keys | {"expand_keys"}
-
-    def to_text(self, payload, settings):
-        fmt = settings.pop("format", None) or "view"
-        return render_payload(payload, self.kind, fmt, settings, self.column_scan)

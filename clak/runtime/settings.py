@@ -5,7 +5,7 @@ import os
 import sys
 
 from clak._optional import available, install_hint, optional
-from clak.common import env_bool, resolve_bool_option
+from clak.common import UNSET, env_bool, resolve_bool_option
 from clak.exception import ClakUserError
 from clak.runtime.log_levels import CLAK_CUSTOM_LEVEL_STYLES, register_clak_log_levels
 
@@ -25,7 +25,7 @@ LOG_STYLES = {
 LOG_FORMAT = "[%(levelname)8s] %(message)s"
 
 # Sentinel so callers can pass ``env_value=None`` (unset) vs omit the arg.
-_UNSET = object()
+UNSET = UNSET
 _DEBUG_LOGGING_APPLIED = False
 
 
@@ -195,7 +195,7 @@ def stream_isatty(stream) -> bool:
         return False
 
 
-def resolve_log_colors(cli_value=None, stream=None, env_value=_UNSET):
+def resolve_log_colors(cli_value=None, stream=None, env_value=UNSET):
     """Resolve whether colored logs should be enabled.
 
     Precedence:
@@ -206,7 +206,7 @@ def resolve_log_colors(cli_value=None, stream=None, env_value=_UNSET):
     """
     if stream is None:
         stream = sys.stderr
-    if env_value is _UNSET:
+    if env_value is UNSET:
         env_value = ClakSettings.current().log_colors
     return resolve_bool_option(
         cli_value,

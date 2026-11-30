@@ -15,6 +15,20 @@ from clak._optional import require
 STRUCTURED_FORMATS = frozenset({"json", "yaml"})
 
 
+def unsupported_format(fmt, choices) -> ValueError:
+    """The error for a format outside *choices*."""
+    return ValueError(f"Unsupported format {fmt!r}, choose one of: {sorted(choices)}")
+
+
+def check_format(fmt, allowed, choices=None) -> None:
+    """Raise ``ValueError`` unless *fmt* is in *allowed*.
+
+    The message lists *choices* (default: *allowed*).
+    """
+    if fmt not in allowed:
+        raise unsupported_format(fmt, allowed if choices is None else choices)
+
+
 def require_yaml():
     """Import PyYAML or raise ClakUserError with the config extra hint."""
     return require("yaml", "YAML output")
@@ -53,9 +67,7 @@ def dump(obj, fmt: str, **kwargs) -> str:
         return dump_json(obj, **kwargs)
     if fmt == "yaml":
         return dump_yaml(obj, **kwargs)
-    raise ValueError(
-        f"Unsupported format {fmt!r}, choose one of: {sorted(STRUCTURED_FORMATS)}"
-    )
+    raise unsupported_format(fmt, STRUCTURED_FORMATS)
 
 
 def dump_csv(rows, headers) -> str:

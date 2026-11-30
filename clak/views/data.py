@@ -8,7 +8,7 @@ from clak.exception import ClakUserError
 from clak.runtime.rich_style import make_rich_console, syntax_kwargs
 from clak.runtime.settings import colors_enabled, resolve_color_backend
 from clak.views.base import DATA_FORMATS, ClakView
-from clak.views.serialize import dump_json, dump_yaml, require_yaml
+from clak.views.serialize import check_format, dump_json, dump_yaml, require_yaml
 from clak.views.settings import DataSettings
 
 
@@ -19,10 +19,7 @@ def resolve_data_format(fmt=None) -> str:
     if not isinstance(fmt, str):
         raise TypeError(f"format must be a string, got {type(fmt).__name__}")
     fmt = fmt.lower()
-    if fmt not in DATA_FORMATS:
-        raise ValueError(
-            f"Unsupported format {fmt!r}, choose one of: {sorted(DATA_FORMATS)}"
-        )
+    check_format(fmt, DATA_FORMATS)
     if fmt == "yaml":
         require_yaml()
     return fmt

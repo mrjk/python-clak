@@ -62,59 +62,28 @@ if TYPE_CHECKING:
     )
 
 
-_LAZY_EXPORTS = {
-    "ApiEndpointMixin": "clak.comp.api",
-    "ApiServeCmd": "clak.comp.api",
-    "ApiServerMixin": "clak.comp.api",
-    "CompCmdRender": "clak.comp.completion",
-    "CompRenderCmdMixin": "clak.comp.completion",
-    "CompRenderOptMixin": "clak.comp.completion",
-    "WorkDirMixin": "clak.comp.config",
-    "XDGCacheDirMixin": "clak.comp.config",
-    "XDGConfFileMixin": "clak.comp.config",
-    "XDGDataDirMixin": "clak.comp.config",
-    "XDGLogDirMixin": "clak.comp.config",
-    "LongHelpMixin": "clak.comp.help",
-    "RichHelpMixin": "clak.comp.help",
-    "LoggingOptMixin": "clak.comp.logging",
-    "RuntimeOptMixin": "clak.comp.runtime",
-    "CompositeViewMixin": "clak.comp.views",
-    "DataViewMixin": "clak.comp.views",
-    "ListViewMixin": "clak.comp.views",
-    "MarkdownViewMixin": "clak.comp.views",
-    "PprintViewMixin": "clak.comp.views",
-    "RawViewMixin": "clak.comp.views",
-    "RstViewMixin": "clak.comp.views",
-    "ShowViewMixin": "clak.comp.views",
-}
-
-
-def _lazy_export(name):
-    """Import an optional component on first access (keeps ``import clak`` light)."""
-    module = _LAZY_EXPORTS.get(name)
-    if module is None:
-        return None
-    from importlib import import_module
-
-    value = getattr(import_module(module), name)
-    globals()[name] = value
-    return value
+# The UI helpers live in ``clak.comp`` only; every other component is also
+# reachable from the root.
+_ROOT_EXCLUDED = frozenset({"set_ui_settings", "ui_policy", "ui_session"})
 
 
 def __getattr__(name):
     """Resolve ``__version__`` and the optional ``clak.comp`` exports lazily."""
-    if name != "__version__":
-        value = _lazy_export(name)
-        if value is None:
-            raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
-        return value
-    from importlib.metadata import PackageNotFoundError, version
+    if name == "__version__":
+        from importlib.metadata import PackageNotFoundError, version
 
-    try:
-        value = version("mrjk.clak")
-    except PackageNotFoundError:
-        value = "0.0.0"
-    globals()["__version__"] = value
+        try:
+            value = version("mrjk.clak")
+        except PackageNotFoundError:
+            value = "0.0.0"
+    else:
+        from importlib import import_module
+
+        comp = import_module("clak.comp")
+        if name in _ROOT_EXCLUDED or name not in comp._LAZY_EXPORTS:
+            raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+        value = getattr(comp, name)
+    globals()[name] = value
     return value
 
 

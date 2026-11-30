@@ -3,7 +3,7 @@
 from dataclasses import dataclass, field
 from typing import Any
 
-from clak.common import ObjectNamespace
+from clak.common import UI_SETTINGS_KEY, ObjectNamespace
 
 
 class CliArgs(ObjectNamespace):
@@ -80,7 +80,7 @@ class ClakContext(ObjectNamespace):
     @property
     def ui_settings(self) -> dict:
         """Copy of UI settings (also in ``ctx.plugins['ui_settings']``)."""
-        return dict(self.plugins.get("ui_settings") or {})
+        return dict(self.plugins.get(UI_SETTINGS_KEY) or {})
 
     def as_kwargs(self) -> dict:
         """Context fields as a dict (same keys as ``__dict__``)."""
