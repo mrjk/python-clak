@@ -440,6 +440,15 @@ class TableShowFormatter(_TableFormatter):
         return ret, columns
 
 
+def _explode_item(key, value):
+    """Turn a mapping value into a row source (objects expose ``__dict__``)."""
+    if isinstance(value, Mapping):
+        return value
+    if hasattr(value, "__dict__"):
+        return value.__dict__
+    return {"Key": key, "Value": value}
+
+
 class TableListFormatter(_TableFormatter):
     "Table list items"
 
@@ -469,78 +478,59 @@ class TableListFormatter(_TableFormatter):
                 f"Cannot specify columns when expand_keys is False: {columns}"
             )
 
-        ret = []
-        columns_resolved = False
-
-        def _process_expanded_item(idx, item, columns):
-            row = [idx] if add_index else []
-
-            for field in columns:
-                if isinstance(item, Mapping):
-                    value = item.get(field, "-")
-                else:
-                    try:
-                        value = item[field]
-                    except (IndexError, KeyError, TypeError):
-                        value = "-"
-                if remove_tabs is not False:
-                    value = replace_tabs(value, remove_tabs)
-                row.append(yaml_cell(value) if yaml_cells else value)
-            ret.append(row)
-
-        def _resolve_item_columns(item, cols):
-            nonlocal columns_resolved
-            if columns_resolved:
-                return cols
-            if isinstance(item, Mapping):
-                available = list(item.keys())
-            else:
-                available = list(range(0, len(item)))
-            columns_resolved = True
-            if cols is None:
-                return available
-            return resolve_column_keys(cols, available, strict_names=False)
-
-        _default_columns = ["Key", "Value"]
         if isinstance(data, Mapping):
-            for idx, value in data.items():
-                if not expand_keys:
-                    ret.append([idx, yaml_cell(value) if yaml_cells else value])
-                else:
-                    if not isinstance(value, Mapping):
-                        if hasattr(value, "__dict__"):
-                            # Automatically explode object with __dict__ method
-                            value = value.__dict__
-                        else:
-                            value = {
-                                "Key": idx,
-                                "Value": value,
-                            }
-
-                    columns = _resolve_item_columns(value, columns)
-                    _process_expanded_item(idx, value, columns)
-
-            if expand_keys and add_index and columns is not None:
-                columns = ["Index"] + list(columns)
-
+            items = data.items()
+            explode = True
         elif isinstance(data, Sequence):
-            for idx, value in enumerate(data):
-                if remove_tabs is not False:
-                    value = replace_tabs(value, remove_tabs)
-                if not expand_keys:
-                    # Whole item is one cell; expanded items are yamlified per field
-                    ret.append([idx, yaml_cell(value) if yaml_cells else value])
-                else:
-                    columns = _resolve_item_columns(value, columns)
-                    _process_expanded_item(idx, value, columns)
-
-            if expand_keys and add_index and columns is not None:
-                columns = ["Index"] + list(columns)
-
+            items = enumerate(data)
+            explode = False
         else:
             raise ValueError(
                 f"Data must be a list of dictionaries or lists, got {type(data)}"
             )
 
-        out = (ret, columns or _default_columns)
-        return out
+        def cell(value):
+            if remove_tabs is not False:
+                value = replace_tabs(value, remove_tabs)
+            return yaml_cell(value) if yaml_cells else value
+
+        rows = []
+        resolved = False
+
+        def resolve_columns(item):
+            nonlocal columns, resolved
+            if resolved:
+                return columns
+            resolved = True
+            if isinstance(item, Mapping):
+                available = list(item.keys())
+            else:
+                available = list(range(len(item)))
+            if columns is None:
+                columns = available
+            else:
+                columns = resolve_column_keys(columns, available, strict_names=False)
+            return columns
+
+        def field(item, name):
+            if isinstance(item, Mapping):
+                return item.get(name, "-")
+            try:
+                return item[name]
+            except (IndexError, KeyError, TypeError):
+                return "-"
+
+        for idx, value in items:
+            if not expand_keys:
+                # Whole item is one cell
+                rows.append([idx, cell(value)])
+                continue
+            if explode:
+                value = _explode_item(idx, value)
+            row = [idx] if add_index else []
+            row.extend(cell(field(value, name)) for name in resolve_columns(value))
+            rows.append(row)
+
+        if expand_keys and add_index and columns is not None:
+            columns = ["Index", *columns]
+        return rows, columns or ["Key", "Value"]

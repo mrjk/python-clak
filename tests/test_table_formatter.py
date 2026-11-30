@@ -786,3 +786,12 @@ def test_table_piped_has_no_ansi(monkeypatch):
     assert "\x1b" not in piped
     tty = TableListFormatter().render(data, expand_keys=True, stdout_tty=True)
     assert "\x1b" in tty
+
+
+def test_list_formatter_strips_tabs_in_unexpanded_mapping():
+    """Tabs are replaced whether the data is a mapping or a list."""
+    for data in ({"a": "x\ty"}, ["x\ty"]):
+        rows, _ = TableListFormatter(data, expand_keys=False).process_table(
+            data, expand_keys=False
+        )
+        assert rows[0][1] == "x  y"
