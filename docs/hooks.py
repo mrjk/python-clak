@@ -5,7 +5,7 @@ import shutil
 logger = logging.getLogger("mkdocs")
 
 
-def patch_pygments_filename(config, **kwargs):
+def patch_pygments_filename(config, **_):
     """Work around pymdownx+pygments crash when highlight title is None.
 
     pymdownx passes ``filename=title`` into Pygments; with ``auto_title: false``
@@ -59,7 +59,7 @@ def patch_pygments_filename(config, **kwargs):
     return config
 
 
-def copy_get(config, **kwargs):
+def copy_get(config, **_):
     site_dir = config["site_dir"]
     logger.info("Copying logo from hook")
     shutil.copytree("../logo/", os.path.join(site_dir, "logo"), dirs_exist_ok=True)
