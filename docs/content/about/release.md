@@ -110,10 +110,10 @@ Notes:
 - After a stable release on `main`, merge `main` back into `develop`; otherwise
   the next pre-release starts from the old version in `develop`'s
   `pyproject.toml`.
-- Both the workflow and the local tasks refuse to run while `CHANGELOG.md` has a
-  `## Unreleased` heading, because `--changelog` would replace that section.
-  Rename it to the version and use `uv run cz bump <version>` instead. A dry run
-  only warns: it bumps without `--changelog`, so it still shows the next version.
+- Release notes: if `CHANGELOG.md` has a hand-written `## Unreleased` section,
+  the workflow and the local tasks rename it to `## v<next> (<date>)` and bump
+  without `--changelog`, so the section is kept as written. Without one,
+  `cz bump --changelog` generates the section from commits.
 
 ## Commit messages
 

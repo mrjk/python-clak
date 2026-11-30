@@ -7,8 +7,10 @@
 #               main/master -> stable, anything else -> prerelease)
 #   PRERELEASE  alpha | beta | rc (default alpha, prerelease only)
 #   INCREMENT   auto | PATCH | MINOR | MAJOR (default auto)
-#   DRY_RUN     true: an '## Unreleased' section only warns and the bump
-#               skips --changelog (default false)
+#
+# Changelog: a hand-written '## Unreleased' section is renamed to the new
+# version heading; without one, `cz bump --changelog` generates the section
+# from commits.
 #   CHECK_ONLY  true: only run the checks, do not bump
 #   BRANCH      override the current branch (detached HEAD in CI)
 
@@ -48,28 +50,40 @@ case "$KIND" in
     ;;
 esac
 
-changelog=true
-if grep -q '^## Unreleased' CHANGELOG.md; then
-  msg="CHANGELOG.md has an '## Unreleased' section."
-  msg+=" cz bump --changelog would replace it: rename it to the release"
-  msg+=" version and bump without --changelog (see release docs)."
-  if [[ "$DRY_RUN" != true ]]; then
-    echo "error: $msg" >&2
-    exit 1
-  fi
-  echo "warning: $msg Dry run: bumping without --changelog." >&2
-  changelog=false
-fi
-
-if [[ "$CHECK_ONLY" == true ]]; then
-  echo "release checks OK (kind=$KIND, branch=$BRANCH)"
-  exit 0
-fi
-
 args=(--yes)
-[[ "$changelog" == true ]] && args+=(--changelog)
 [[ "$KIND" == prerelease ]] && args+=(--prerelease "$PRERELEASE")
 [[ "$INCREMENT" != auto ]] && args+=(--increment "$INCREMENT")
 
+# A hand-written '## Unreleased' section is the release notes: promote it to
+# the new version heading and bump without --changelog (which would replace
+# it with entries generated from commits).
+unreleased=false
+grep -q '^## Unreleased' CHANGELOG.md && unreleased=true
+
+if [[ "$CHECK_ONLY" == true ]]; then
+  notes="generated from commits"
+  [[ "$unreleased" == true ]] && notes="'## Unreleased' section promoted"
+  echo "release checks OK (kind=$KIND, branch=$BRANCH, changelog: $notes)"
+  exit 0
+fi
+
+if [[ "$unreleased" == true ]]; then
+  if [[ -n "$(git status --porcelain --untracked-files=no -- CHANGELOG.md)" ]]; then
+    echo "error: CHANGELOG.md has uncommitted changes" >&2
+    exit 1
+  fi
+  next="$(uv run cz bump --get-next "${args[@]}")"
+  heading="## v$next ($(date +%Y-%m-%d))"
+  echo ">>> CHANGELOG.md: '## Unreleased' -> '$heading'"
+  sed -i "0,/^## Unreleased.*\$/s//$heading/" CHANGELOG.md
+  # cz bump commits with `git commit -a`: the edited CHANGELOG.md goes in
+  # the bump commit
+else
+  args+=(--changelog)
+fi
+
 echo ">>> cz bump ${args[*]}"
-uv run cz bump "${args[@]}"
+if ! uv run cz bump "${args[@]}"; then
+  [[ "$unreleased" == true ]] && git checkout -- CHANGELOG.md
+  exit 1
+fi

@@ -24,13 +24,16 @@ echo "Branch: \`$branch\` · Commit: \`$(git log -1 --format=%s)\`"
 echo
 echo "### Changelog"
 echo
-changelog_diff="$(git show --format= HEAD -- CHANGELOG.md)"
-if [[ -n "$changelog_diff" ]]; then
-  echo '```diff'
-  echo "$changelog_diff"
-  echo '```'
+# The release's section: from its heading to the next version heading
+section="$(awk -v h="## $tag " '
+  index($0, h) == 1 { found = 1; print; next }
+  found && /^## / { exit }
+  found { print }
+' CHANGELOG.md)"
+if [[ -n "$section" ]]; then
+  echo "$section"
 else
-  echo "Not generated: CHANGELOG.md has an \`## Unreleased\` section."
+  echo "No \`## $tag\` section in CHANGELOG.md."
 fi
 echo
 echo "### Package"

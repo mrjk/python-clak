@@ -49,7 +49,7 @@ tasks:
   # PRERELEASE=alpha|beta|rc, INCREMENT=auto|PATCH|MINOR|MAJOR, DRY_RUN=true
 
   release-check:
-    desc: "Check release preconditions (branch, no '## Unreleased')"
+    desc: "Check release preconditions (branch) and changelog mode"
     cmds:
       - CHECK_ONLY=true bash ./scripts/release_bump.sh
 
