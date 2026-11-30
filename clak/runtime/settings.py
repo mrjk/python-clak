@@ -1,11 +1,14 @@
 "Common clak settings"
 
+import dataclasses
 import logging
 import os
 import sys
+from dataclasses import dataclass
+from typing import Any, ClassVar
 
 from clak._optional import available, install_hint, optional
-from clak.common import env_bool, resolve_bool_option
+from clak.common import UNSET, env_bool, resolve_bool_option
 from clak.exception import ClakUserError
 from clak.runtime.log_levels import CLAK_CUSTOM_LEVEL_STYLES, register_clak_log_levels
 
@@ -25,7 +28,7 @@ LOG_STYLES = {
 LOG_FORMAT = "[%(levelname)8s] %(message)s"
 
 # Sentinel so callers can pass ``env_value=None`` (unset) vs omit the arg.
-_UNSET = object()
+UNSET = UNSET
 _DEBUG_LOGGING_APPLIED = False
 
 
@@ -80,6 +83,7 @@ def color_backend_uses_rich(value=None) -> bool:
     return rich_ok
 
 
+@dataclass(eq=False)
 class ClakSettings:
     """Process-level debug / color / log-format settings.
 
@@ -88,24 +92,14 @@ class ClakSettings:
     replaces them (tests, embedding apps) and ``replace()`` derives a copy.
     """
 
-    _current: "ClakSettings | None" = None
+    debug: bool
+    colors: bool
+    color_backend: str
+    log_colors: Any
+    styles: dict
+    log_format: str
 
-    def __init__(
-        self,
-        *,
-        debug: bool,
-        colors: bool,
-        color_backend: str,
-        log_colors,
-        styles: dict,
-        log_format: str,
-    ):
-        self.debug = bool(debug)
-        self.colors = bool(colors)
-        self.color_backend = color_backend
-        self.log_colors = log_colors
-        self.styles = styles
-        self.log_format = log_format
+    _current: ClassVar["ClakSettings | None"] = None
 
     @classmethod
     def from_env(cls) -> "ClakSettings":
@@ -138,7 +132,7 @@ class ClakSettings:
 
     def replace(self, **changes) -> "ClakSettings":
         """Return a copy with *changes* applied (``colors=False``, ...)."""
-        return type(self)(**{**vars(self), **changes})
+        return dataclasses.replace(self, **changes)
 
     def apply_debug_logging(self) -> None:
         """Enable debug logging once when ``debug`` is true (not at import)."""
@@ -195,7 +189,7 @@ def stream_isatty(stream) -> bool:
         return False
 
 
-def resolve_log_colors(cli_value=None, stream=None, env_value=_UNSET):
+def resolve_log_colors(cli_value=None, stream=None, env_value=UNSET):
     """Resolve whether colored logs should be enabled.
 
     Precedence:
@@ -206,7 +200,7 @@ def resolve_log_colors(cli_value=None, stream=None, env_value=_UNSET):
     """
     if stream is None:
         stream = sys.stderr
-    if env_value is _UNSET:
+    if env_value is UNSET:
         env_value = ClakSettings.current().log_colors
     return resolve_bool_option(
         cli_value,

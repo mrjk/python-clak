@@ -81,11 +81,7 @@ markdown_extensions:
 
 plugins:
   - search
-  - awesome-pages
-  - mkdocs-simple-hooks:
-      hooks:
-        on_config: "docs.hooks:patch_pygments_filename"
-        on_post_build: "docs.hooks:copy_get"
+  - awesome-nav
   - autorefs
   - mkdocstrings:
       handlers:
@@ -95,12 +91,5 @@ plugins:
             show_source: true
             show_root_heading: true
 
-# MkDocs validates nav before awesome-pages expands `... | dir/*`.
-# Ignore those false positives; real missing pages still fail --strict later.
-validation:
-  nav:
-    omitted_files: ignore
-    not_found: ignore
-    absolute_links: ignore
-
-# Navigation order lives in content/.pages (awesome-pages).
+# Navigation order lives in content/**/.nav.yml (awesome-nav).
+# Note: `...` only works where unlisted pages remain; use a glob inside nested sections.

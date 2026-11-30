@@ -89,10 +89,25 @@ def test_validation_errors_are_422(body):
         {"name": "--help"},
         {"name": "bob", "count": None},
         {"name": "bob", "work_dir": "/tmp"},
+        {"name": "bob", "__cli_self__": "x"},
+        {"name": "bob", "__cli_cmd__2": "x"},
     ],
 )
 def test_unsafe_bodies_are_422(body):
     assert client().post("/users/add", json=body).status_code == 422
+
+
+def test_conf_file_is_not_settable_over_the_api():
+    """Process-level paths (``--conf-file``) stay out of request bodies."""
+    from clak.comp.api import _body_to_argv
+    from clak.exception import ClakParseError
+
+    class WithConf(ApiEndpointMixin, Parser):
+        conf_file = Argument("--conf-file")
+
+    parser = WithConf(parse=False).parser
+    with pytest.raises(ClakParseError, match="not allowed"):
+        _body_to_argv(parser, {"conf_file": "/etc/passwd"})
 
 
 def test_user_error_is_400():

@@ -14,7 +14,6 @@ from clak.runtime.rich_style import (
     resolve_syntax_theme,
 )
 from clak.views import CompositeView, DataView
-from clak.views.composite import _section_kind
 from clak.views.data import format_data_payload, resolve_data_format
 from tests.common import use_settings
 
@@ -421,10 +420,6 @@ def test_data_view_mixin_no_anchors(capsys):
 # ---------------------------------------------------------------------------
 # Composite kind
 # ---------------------------------------------------------------------------
-
-
-def test_composite_section_kind_data():
-    assert _section_kind(DataView({"a": 1})) == "data"
 
 
 def test_composite_includes_data_section():

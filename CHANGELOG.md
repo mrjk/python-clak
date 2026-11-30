@@ -1,5 +1,35 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- `ClakContext` now declares `work_dir`, `config`, `interactive` and
+  `assume_yes` (default `None`). They are always present in
+  `ctx.as_kwargs()`, so every `cli_group(**kwargs)` receives them.
+- `clak.comp.logging.get_app_logger` is renamed `configure_logging` (it
+  returns nothing); `LOG_SUFFIX_FLAT` / `LOG_SUFFIX_NESTED` name the
+  `"==FLAT=="` / `"==NESTED=="` values.
+- `TableListFormatter` strips tabs the same way for dicts and lists, also
+  with `expand_keys=False`.
+- Removed the unused `format_show_payload` / `format_list_payload`.
+
+### Fixed
+
+- `ChoicePrompt` no longer raises `AttributeError` when answered with an
+  empty line and a default (it read a `dangerous` flag only `ConfirmPrompt` has).
+- `Command(X, help_flags=False)` no longer crashes with `TypeError`: the
+  Clak-only `help_flags` kwarg is no longer passed to argparse.
+- The internal `__cli_self__` is now a parser default instead of a hidden
+  `--__cli_self__` flag, so argv (or an API body) can no longer replace the
+  dispatched command and crash dispatch.
+- API: request bodies can no longer set internal dests (`__cli_self__`,
+  `__cli_cmd__N`, reported as unknown arguments) or `conf_file` (rejected
+  like `work_dir`).
+- `ctx.runtime.parent_exe` falls back to the parent's argv[0] when
+  `/proc/<pid>/exe` is missing or unreadable (e.g. macOS), so `from_shell`
+  works there; it used to hold the `/proc` path itself.
+
 ## v0.7.0a2 (2026-11-30)
 
 ### Fixed

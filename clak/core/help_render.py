@@ -233,12 +233,7 @@ class HelpRenderer:
 
     def _hidden_items(self, args, collapsed_titles, full: bool) -> list:
         """Args summarized under ``more help:`` (short help only)."""
-        hidden = [
-            item
-            for item in args
-            if not item.is_hidden()
-            and (item.advanced or item.group in collapsed_titles)
-        ]
+        hidden = [item for item in args if _is_collapsible(item, collapsed_titles)]
         return [] if full else hidden
 
     def _select_args(self, args, layout: HelpLayout, full: bool, topic) -> list:
@@ -340,24 +335,36 @@ def _help_widths(max_label: int) -> _HelpWidths:
     )
 
 
-def _help_width() -> int:
+def _term_width(floor: int) -> int:
+    """Terminal width minus a 2-column margin, at least *floor*."""
     width, _height = terminal_size()
-    return max(width - 2, 40)
+    return max(width - 2, floor)
+
+
+def _help_width() -> int:
+    return _term_width(40)
+
+
+HELP_TOPIC_PREFIX = "--help-"
 
 
 def topic_flag(title: str) -> str:
     """``--help-<slug>`` flag for an option group title."""
     slug = title.lower().removesuffix(" options").strip()
     slug = "".join(ch if ch.isalnum() else "-" for ch in slug).strip("-")
-    return f"--help-{slug}"
+    return f"{HELP_TOPIC_PREFIX}{slug}"
+
+
+def _is_collapsible(item: HelpArg, collapsed_titles) -> bool:
+    """True when *item* is folded under ``more help:`` in short help."""
+    return not item.is_hidden() and bool(
+        item.advanced or item.group in collapsed_titles
+    )
 
 
 def _has_collapsible(args, layout: HelpLayout) -> bool:
     titles = set(layout.collapsed_groups)
-    return any(
-        not item.is_hidden() and (item.advanced or item.group in titles)
-        for item in args
-    )
+    return any(_is_collapsible(item, titles) for item in args)
 
 
 def _help_all_arg(flag: str, strings: HelpStrings) -> HelpArg:
@@ -402,22 +409,26 @@ _USAGE_TOKEN = re.compile(r"\(.*?\)+(?=\s|$)|\[.*?\]+(?=\s|$)|\S+")
 
 
 def _usage_width() -> int:
-    width, _height = terminal_size()
-    return max(width - 2, 11)
+    return _term_width(11)
+
+
+def _metavar(item: HelpArg, *, plain_positional=False, choices=True):
+    """Placeholder for the value of *item* (a string, or a tuple if declared so).
+
+    Explicit ``metavar``, else ``{a,b}`` for *choices*, else the upper-cased
+    dest (kept as-is for a positional when *plain_positional*).
+    """
+    if item.metavar is not None:
+        return item.metavar
+    if choices and item.choices:
+        return "{" + ",".join(str(choice) for choice in item.choices) + "}"
+    dest = item.dest or ""
+    return dest if plain_positional and not item.option_strings else dest.upper()
 
 
 def _usage_args(item: HelpArg) -> str:
     """Metavar part of a usage token (argparse >= 3.9 wording)."""
-    metavar = item.metavar
-    if metavar is None:
-        if item.choices:
-            metavar = "{" + ",".join(str(choice) for choice in item.choices) + "}"
-        else:
-            metavar = (item.dest or "").upper()
-            if not item.option_strings:
-                metavar = item.dest or ""
-            elif item.option_strings:
-                metavar = item.dest.upper()
+    metavar = _metavar(item, plain_positional=True)
     parts = list(metavar) if isinstance(metavar, tuple) else None
     one = str(metavar) if parts is None else str(parts[0])
     nargs = item.nargs
@@ -540,12 +551,7 @@ def usage_text(node, visible=None, hidden_items=()) -> str:
 
 
 def _format_args(item: HelpArg) -> str:
-    metavar = item.metavar
-    if metavar is None:
-        if item.choices:
-            metavar = "{" + ",".join(str(choice) for choice in item.choices) + "}"
-        else:
-            metavar = (item.dest or "").upper()
+    metavar = _metavar(item)
     if isinstance(metavar, tuple):
         metavar = " ".join(str(part) for part in metavar)
     nargs = item.nargs
@@ -564,11 +570,10 @@ def _format_args(item: HelpArg) -> str:
 
 def _format_invocation(item: HelpArg) -> str:
     if not item.option_strings:
-        if item.metavar:
-            if isinstance(item.metavar, tuple):
-                return " ".join(str(part) for part in item.metavar)
-            return str(item.metavar)
-        return (item.dest or "").upper()
+        metavar = _metavar(item, choices=False)
+        if isinstance(metavar, tuple):
+            return " ".join(str(part) for part in metavar)
+        return str(metavar)
     if item.nargs == 0:
         return ", ".join(item.option_strings)
     args_string = _format_args(item)

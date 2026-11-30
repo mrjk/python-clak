@@ -781,3 +781,43 @@ def test_parser_positional_args_are_not_forwarded_to_dispatch(monkeypatch):
     app = App(False)
     assert app.add_help is False
     assert seen == {"ran": True}
+
+
+def test_command_help_flags_false_builds_child_without_help():
+    """``Command(X, help_flags=False)`` is Clak-only: never reaches argparse."""
+
+    class Sub(Parser):
+        "sub cmd"
+
+        def cli_run(self, **_):
+            return "ran"
+
+    class App(Parser):
+        sub = Command(Sub, help_flags=False)
+
+    app = App(parse=False)
+    child = app.children["sub"]
+    assert child.add_help is False
+    assert "-h" not in child.parser._option_string_actions
+    assert app.dispatch(["sub"]) == "ran"
+
+
+def test_cli_self_is_not_a_command_line_flag(capsys):
+    """The leaf node is a parser default, not a settable ``--__cli_self__``."""
+
+    class Sub(Parser):
+        def cli_run(self, ctx, **_):
+            return ctx.cli_self
+
+    class App(Parser):
+        sub = Command(Sub)
+
+    app = App(parse=False)
+    for parser in (app.parser, app.children["sub"].parser):
+        assert "--__cli_self__" not in parser._option_string_actions
+    assert app.dispatch(["sub"]) is app.children["sub"]
+
+    with pytest.raises(SystemExit) as exc:
+        app.dispatch(["sub", "--__cli_self__", "x"])
+    assert exc.value.code == 2
+    assert "unrecognized arguments: --__cli_self__ x" in capsys.readouterr().err

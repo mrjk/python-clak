@@ -35,6 +35,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from clak import _optional
+from clak.comp._base import MixinBase
 from clak.core.descriptors import Argument, MetaSetting
 from clak.core.parser import Parser
 from clak.exception import ClakParseError, ClakUserError
@@ -199,13 +200,20 @@ def _iter_nodes(node):
         yield from _iter_nodes(child)
 
 
-# Options that must never be driven from a request body.
-_FORBIDDEN_DESTS = frozenset({"help", "version", "work_dir"})
+# Options that must never be driven from a request body (process-level
+# paths and help/version actions).
+_FORBIDDEN_DESTS = frozenset({"help", "version", "work_dir", "conf_file"})
 
 
-def _body_to_argv(parser: argparse.ArgumentParser, body: dict) -> list[str]:
-    """Turn ``{dest: value}`` into argv tokens using the parser's actions."""
-    actions = {a.dest: a for a in parser._actions}
+def _body_to_argv(  # noqa: C901 - one flat pass over argparse action kinds
+    parser: argparse.ArgumentParser, body: dict
+) -> list[str]:
+    """Turn ``{dest: value}`` into argv tokens using the parser's actions.
+
+    Internal dests (``__cli_cmd__N``, ...) are not part of the API: they are
+    reported as unknown arguments.
+    """
+    actions = {a.dest: a for a in parser._actions if not a.dest.startswith("__")}
     unknown = set(body) - set(actions)
     if unknown:
         raise ClakParseError(f"Unknown argument(s): {', '.join(sorted(unknown))}")
@@ -244,15 +252,15 @@ def _body_to_argv(parser: argparse.ArgumentParser, body: dict) -> list[str]:
                     raise ClakParseError(f"Invalid value for {dest!r}: {v!r}")
                 positionals.append(v)
         elif action.nargs in (None, "?"):
-            for v in values:  # repeatable for append actions
-                argv.append(f"{flag}={v}")
+            # repeatable for append actions
+            argv.extend(f"{flag}={v}" for v in values)
         else:
             argv.append(flag)
             argv.extend(f"{v}" for v in values)
     return argv + positionals
 
 
-class ApiServerMixin:
+class ApiServerMixin(MixinBase):
     """Root mixin: route discovery, request execution, server start."""
 
     meta__config__api_host = MetaSetting(help=f"Listen address ({DEFAULT_HOST})")

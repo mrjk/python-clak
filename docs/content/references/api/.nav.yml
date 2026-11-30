@@ -16,4 +16,3 @@ nav:
         - Config: plugin_config.md
   - Lib:
       - UI: ui.md
-  - ...

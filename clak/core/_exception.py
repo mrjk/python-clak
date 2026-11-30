@@ -1,5 +1,6 @@
 """Exception handler chain run by dispatch (``clean_terminate``)."""
 
+import contextlib
 import logging
 import os
 import sys
@@ -19,10 +20,8 @@ def _exit_broken_pipe(rc=1):
         devnull = os.open(os.devnull, os.O_WRONLY)
         os.dup2(devnull, sys.stdout.fileno())
     except Exception:
-        try:
+        with contextlib.suppress(Exception):
             sys.stdout.close()
-        except Exception:
-            pass
     sys.exit(rc)
 
 

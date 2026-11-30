@@ -24,17 +24,17 @@ tasks:
     cmds:
       - task: prep_doc
       - task: test_lint
-      - task: test_mkdocs
+      - task: test_site
 
   test_lint:
     desc: "Check markdown linting"
     cmds:
       - "{{.PY}} pymarkdownlnt scan $(git ls-files . | grep md$ )"
 
-  test_mkdocs:
-    desc: "Check mkdocs linting"
+  test_site:
+    desc: "Check the site builds"
     cmds:
-      - "{{.PY}} mkdocs build --strict"
+      - "{{.PY}} zensical build --strict"
 
   # Generate
   # =============
@@ -44,10 +44,12 @@ tasks:
     cmds:
       - task: gen_class_graph
       - task: gen_adr_toc
+      - task: copy_logo
 
   copy_logo:
     desc: inject logo into documentation
     cmds:
+      - mkdir -p content/logo
       - cp -R ../logo/. content/logo
 
   gen_adr_toc:
@@ -63,6 +65,13 @@ tasks:
 
   gen_class_graph:
     desc: generate package class diagrams
+    # Skipped when sources are unchanged and outputs exist (force: --force)
+    sources:
+      - "../{{.PKG_DIR}}/**/*.py"
+      - Taskfile.yml
+    generates:
+      - content/images/*.svg
+      - content/images/schema_*/*.svg
     cmds:
       - mkdir -p content/images
       - "{{.PY}} pyreverse -my -A -o svg -p {{.PKG}} -d content/images/ ../{{.PKG_DIR}}/"
@@ -88,23 +97,17 @@ tasks:
       - >
         echo "Image generated in: content/images/"
 
-  # Mkdocs
+  # Zensical
   # =============
 
   serve:
-    desc: serve mkdoc website locally
+    desc: serve zensical website locally
     cmds:
       - task: prep_doc
-      - "{{.PY}} mkdocs serve"
+      - "{{.PY}} zensical serve --dev-addr localhost:${DOCS_PORT:-8000}"
 
   build:
-    desc: Build mkdocs site into site/
+    desc: Build zensical site into site/
     cmds:
       - task: prep_doc
-      - "{{.PY}} mkdocs build --strict"
-
-  publish:
-    desc: update gh_page branch with new documentation
-    cmds:
-      - task: build
-      - "{{.PY}} mkdocs gh-deploy --force"
+      - "{{.PY}} zensical build --strict"

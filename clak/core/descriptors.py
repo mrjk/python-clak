@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, Any
 
 from clak.common import CleandocProxy, deindent_docstring
 from clak.core.help_render import HelpArg
+from clak.core.nodes import query_cfg
 
 if TYPE_CHECKING:
     from clak.core.parser import ParserNode
@@ -59,30 +60,42 @@ def _help_group_title_from_kwargs(key: str, kwargs: dict):
     return option_group_title
 
 
+def _flag_for(dest: str) -> str:
+    """Option string for a destination: ``-x`` when short, else ``--name``."""
+    return f"-{dest}" if len(dest) <= 2 else f"--{dest}"
+
+
+def _cached_group(parser, attr: str, key, factory):
+    """Get or create the group stored under *key* in ``parser.<attr>``."""
+    cache = getattr(parser, attr, None)
+    if cache is None:
+        cache = {}
+        setattr(parser, attr, cache)
+    if key not in cache:
+        cache[key] = factory()
+    return cache[key]
+
+
 def _parser_add_target(parser, help_group_title, exclusive_key):
     """Parser, help group, or exclusive group that receives add_argument."""
     target = parser
     if help_group_title is not None:
-        groups = getattr(parser, "_clak_argument_groups", None)
-        if groups is None:
-            groups = {}
-            parser._clak_argument_groups = groups
-        if help_group_title not in groups:
-            groups[help_group_title] = parser.add_argument_group(help_group_title)
-        target = groups[help_group_title]
+        target = _cached_group(
+            parser,
+            "_clak_argument_groups",
+            help_group_title,
+            lambda: parser.add_argument_group(help_group_title),
+        )
     if exclusive_key is not None:
-        exclusive_groups = getattr(parser, "_clak_exclusive_groups", None)
-        if exclusive_groups is None:
-            exclusive_groups = {}
-            parser._clak_exclusive_groups = exclusive_groups
         # Nest under the help section when present; key by (parent id, name)
         # so the same exclusive name can exist under different help titles.
-        exclusive_cache_key = (id(target), exclusive_key)
-        if exclusive_cache_key not in exclusive_groups:
-            exclusive_groups[exclusive_cache_key] = (
-                target.add_mutually_exclusive_group()
-            )
-        target = exclusive_groups[exclusive_cache_key]
+        parent = target
+        target = _cached_group(
+            parser,
+            "_clak_exclusive_groups",
+            (id(parent), exclusive_key),
+            parent.add_mutually_exclusive_group,
+        )
     return target
 
 
@@ -177,10 +190,7 @@ class ArgParseItem(_Fn):
                 args = ()
 
         elif dest:
-            if len(dest) <= 2:
-                args = (f"-{dest}",)
-            else:
-                args = (f"--{dest}",)
+            args = (_flag_for(dest),)
         else:
             raise ValueError(
                 f"No arguments found for {self.__class__.__name__}: {self.__dict__}"
@@ -243,9 +253,7 @@ class Argument(ArgParseItem):
             return ()
         if not dest:
             return ()
-        if len(dest) <= 2:
-            return (f"-{dest}",)
-        return (f"--{dest}",)
+        return (_flag_for(dest),)
 
     def suppress_attach_overrides(self, extra: dict | None = None) -> dict:
         """Attach-time overrides so a copy does not overwrite an outer dest.
@@ -279,14 +287,8 @@ class Argument(ArgParseItem):
         """
         parser = config.parser
         args, kwargs = self.build_params(key)
-        kwargs = dict(kwargs)
         if attach_overrides:
             kwargs.update(attach_overrides)
-        if not isinstance(args, tuple):
-            raise TypeError(
-                f"Args must be a tuple for {self.__class__.__name__}: {type(args)}"
-            )
-
         help_group_title = _help_group_title_from_kwargs(key, kwargs)
         exclusive_key = kwargs.pop("exclusive_group", None)
         kwargs.pop("propagate", None)
@@ -419,13 +421,11 @@ class SubParser(ArgParseItem):
         # Fetch help from class
         parser_help = self.kwargs.get(
             "help",
-            self.cls.query_cfg_inst(
-                self.cls, "help_description", default=self.cls.__doc__
-            ),
+            query_cfg(self.cls, "help_description", default=self.cls.__doc__),
         )
         parser_help_enabled = self.kwargs.get(
             "help_flags",
-            self.cls.query_cfg_inst(self.cls, "help_flags", default=True),
+            query_cfg(self.cls, "help_flags", default=True),
         )
 
         # Create a new subparser for this command (flat structure)
@@ -433,6 +433,8 @@ class SubParser(ArgParseItem):
             first_doc_line(parser_help), variables={"key": key, "self": config}
         )
         parser_kwargs = dict(self.kwargs)
+        # Clak-only kwarg (read above): argparse.ArgumentParser rejects it.
+        parser_kwargs.pop("help_flags", None)
         parser_kwargs.update(
             {
                 "add_help": False,  # help flags are installed by the child ParserNode

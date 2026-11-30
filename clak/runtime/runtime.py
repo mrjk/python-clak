@@ -6,6 +6,7 @@ Local-only detection; no DNS or NSS.
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import os
 import shutil
@@ -73,10 +74,8 @@ def _detect_ctty() -> str | None:
     except OSError:
         return None
     finally:
-        try:
+        with contextlib.suppress(OSError):
             os.close(fd)
-        except OSError:
-            pass
 
 
 def _read_parent_cmd(ppid: int) -> str | None:
@@ -93,9 +92,10 @@ def _read_parent_cmd(ppid: int) -> str | None:
 
 
 def _read_parent_exe(ppid: int, parent_cmd: str | None) -> str | None:
-    exe_path = f"/proc/{ppid}/exe"
+    # readlink raises when the link is missing (no procfs, e.g. macOS) or
+    # unreadable; realpath would silently return the /proc path itself.
     try:
-        return os.path.realpath(exe_path)
+        return os.readlink(f"/proc/{ppid}/exe")
     except OSError:
         pass
     if parent_cmd:
@@ -143,6 +143,13 @@ def _force_color_level() -> str | None:
     return None
 
 
+def _term_env() -> tuple[str, bool]:
+    """``(lowercased TERM, True when COLORTERM advertises truecolor)``."""
+    term = (os.environ.get("TERM") or "").lower()
+    colorterm = (os.environ.get("COLORTERM") or "").lower()
+    return term, colorterm in {"truecolor", "24bit"}
+
+
 def _detect_color_level(
     stdout_tty: bool,
 ) -> str:
@@ -156,12 +163,11 @@ def _detect_color_level(
     if not stdout_tty:
         return COLOR_NONE
 
-    term = (os.environ.get("TERM") or "").lower()
+    term, truecolor = _term_env()
     if term in {"", "dumb"}:
         return COLOR_NONE
 
-    colorterm = (os.environ.get("COLORTERM") or "").lower()
-    if colorterm in {"truecolor", "24bit"}:
+    if truecolor:
         return COLOR_TRUECOLOR
     if "256" in term or term.endswith("256color"):
         return COLOR_256
@@ -173,7 +179,7 @@ def _hyperlinks_support(
 ) -> bool:
     if not stdout_tty:
         return False
-    term = (os.environ.get("TERM") or "").lower()
+    term, truecolor = _term_env()
     if term in {"", "dumb"}:
         return False
 
@@ -191,10 +197,7 @@ def _hyperlinks_support(
         except ValueError:
             pass
 
-    colorterm = (os.environ.get("COLORTERM") or "").lower()
-    if colorterm in {"truecolor", "24bit"}:
-        return True
-    return False
+    return truecolor
 
 
 def _resolve_pager() -> str | None:

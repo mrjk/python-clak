@@ -23,6 +23,7 @@ DEFAULT_LINE_LENGTH = 120
 LINE_LENGTH_KEYWORDS = frozenset({"terminal", "nowrap"})
 WRAP_MODES = frozenset({"last", "all", "first"})
 DEFAULT_WRAP_MODE = "last"
+DEFAULT_FORMAT = "view"
 DATA_FORMATS = frozenset({"json", "yaml"})
 FORMAT_SCOPES = frozenset({"first", "all"})
 DEFAULT_FORMAT_SCOPE = "first"
@@ -64,11 +65,9 @@ class ClakView:
 
     def __init_subclass__(cls, **kwargs):
         super().__init_subclass__(**kwargs)
-        if (
-            cls.__dict__.get("settings_class")
-            and "settings_default" not in cls.__dict__
-        ):
-            cls.settings_default = cls.settings_class.defaults()
+        settings_class = cls.__dict__.get("settings_class")
+        if settings_class and "settings_default" not in cls.__dict__:
+            cls.settings_default = settings_class.defaults()
 
     def __init__(self, payload=None, **kwargs):
         self.settings = kwargs or {}
@@ -150,7 +149,7 @@ class ClakView:
         cli_settings = dict(cli_settings or {})
         merged = dict(existing)
         for key, cli_val in cli_settings.items():
-            old_val = existing.get(key, None)
+            old_val = existing.get(key)
             if old_val is not None and old_val != cli_val:
                 logger.info(
                     "CLI option %s=%r overrides view setting %r",
@@ -236,6 +235,16 @@ def parse_line_length(value: Any = None):
     )
 
 
+def _term_context(settings, term_width, stdout_tty):
+    """``(settings dict, term_width, stdout_tty)``, gaps filled from *settings*."""
+    settings = dict(settings or {})
+    if term_width is None:
+        term_width = settings.get("term_width")
+    if stdout_tty is None:
+        stdout_tty = settings.get("stdout_tty")
+    return settings, term_width, stdout_tty
+
+
 def resolve_view_width(
     settings: Mapping[str, Any] | None = None,
     *,
@@ -248,15 +257,11 @@ def resolve_view_width(
     Non-TTY stdout forces ``fit`` / ``terminal`` down to ``content`` (no wrap).
     Returns ``(effective_mode, term_budget_or_none)``.
     """
-    settings = dict(settings or {})
+    settings, term_width, stdout_tty = _term_context(settings, term_width, stdout_tty)
     if width is None:
-        width = settings.get("width", DEFAULT_WIDTH_MODE)
-    if term_width is None:
-        term_width = settings.get("term_width")
-    if stdout_tty is None:
-        stdout_tty = settings.get("stdout_tty")
+        width = settings.get("width")
 
-    mode = normalize_width_mode(width if width is not None else DEFAULT_WIDTH_MODE)
+    mode = normalize_width_mode(width)
 
     if mode != "content" and not stdout_tty:
         mode = "content"
@@ -283,17 +288,11 @@ def resolve_line_length(
     A positive int N: wrap to ``min(term_width, N)``.
     Returns ``(wrap, budget_or_none)``.
     """
-    settings = dict(settings or {})
+    settings, term_width, stdout_tty = _term_context(settings, term_width, stdout_tty)
     if line_length is None:
-        line_length = settings.get("line_length", DEFAULT_LINE_LENGTH)
-    if term_width is None:
-        term_width = settings.get("term_width")
-    if stdout_tty is None:
-        stdout_tty = settings.get("stdout_tty")
+        line_length = settings.get("line_length")
 
-    parsed = parse_line_length(
-        line_length if line_length is not None else DEFAULT_LINE_LENGTH
-    )
+    parsed = parse_line_length(line_length)
 
     if parsed == "nowrap" or not stdout_tty:
         return False, None

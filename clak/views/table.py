@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from clak.views.base import OUTPUT_FORMATS, ClakView
-from clak.views.dataset import DEFAULT_COLUMN_SCAN, Dataset, ViewDataError
+from clak.views.base import DEFAULT_FORMAT, ClakView
+from clak.views.dataset import DEFAULT_COLUMN_SCAN, Dataset, Kind, ViewDataError
 from clak.views.formatters import render_payload
 from clak.views.settings import ListSettings, ShowSettings, TableSettings
 
@@ -37,58 +37,11 @@ def _project_list_columns(payload, columns, column_scan=DEFAULT_COLUMN_SCAN):
     return dataset.select(columns, strict_names=strict).to_payload()
 
 
-def format_show_payload(
-    payload,
-    fmt,
-    columns=None,
-    sort_columns=None,
-    sort_mode="asc",
-    add_index=True,
-):
-    """Render a single show payload as yaml, json, or csv."""
-    if fmt not in OUTPUT_FORMATS - {"view"}:
-        raise ValueError(
-            f"Unsupported format {fmt!r}, choose one of: {sorted(OUTPUT_FORMATS)}"
-        )
-    settings = {
-        "columns": columns,
-        "sort_columns": sort_columns,
-        "sort_mode": sort_mode,
-        "add_index": add_index,
-    }
-    return render_payload(payload, "one", fmt, settings)
-
-
-def format_list_payload(
-    payload,
-    fmt,
-    columns=None,
-    sort_columns=None,
-    sort_mode="asc",
-    column_scan=DEFAULT_COLUMN_SCAN,
-):
-    """Render a list payload as yaml or json with original values.
-
-    Unlike the table path, this does not fill missing cells with ``"-"``,
-    strip tabs, add Index columns, or otherwise adapt values for display.
-    Sort is applied to the projected payload before serialization.
-    Non-tabular payloads (e.g. a list of scalars) are dumped as-is.
-    """
-    if fmt not in {"json", "yaml"}:
-        raise ValueError(f"Unsupported format {fmt!r}, choose one of: ['json', 'yaml']")
-    settings = {
-        "columns": columns,
-        "sort_columns": sort_columns,
-        "sort_mode": sort_mode,
-    }
-    return render_payload(payload, "list", fmt, settings, column_scan)
-
-
 class TableView(ClakView):
     "Table view base: shared settings for Show and List"
 
     settings_class = TableSettings
-    kind = None  # "list" or "one"
+    kind: Kind = "list"  # "list" or "one"; set by Show/List
     tabular = True
     # Forwarded to every table section / to the primary section only.
     section_all_keys = frozenset({"yaml_cells"})
@@ -126,6 +79,10 @@ class TableView(ClakView):
         child = self.section_settings(settings, primary=primary, fmt="csv")
         return self.to_string(**child).rstrip("\n")
 
+    def to_text(self, payload, settings):
+        fmt = settings.pop("format", None) or DEFAULT_FORMAT
+        return render_payload(payload, self.kind, fmt, settings, self.column_scan)
+
 
 class ShowView(TableView):
     "Render show data"
@@ -133,10 +90,6 @@ class ShowView(TableView):
     settings_class = ShowSettings
     kind = "one"
     section_kind = "show"
-
-    def to_text(self, payload, settings):
-        fmt = settings.pop("format", None) or "view"
-        return render_payload(payload, self.kind, fmt, settings)
 
 
 class ListView(TableView):
@@ -151,7 +104,3 @@ class ListView(TableView):
     kind = "list"
     section_kind = "list"
     section_primary_keys = TableView.section_primary_keys | {"expand_keys"}
-
-    def to_text(self, payload, settings):
-        fmt = settings.pop("format", None) or "view"
-        return render_payload(payload, self.kind, fmt, settings, self.column_scan)

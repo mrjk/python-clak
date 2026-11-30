@@ -4,11 +4,16 @@ from __future__ import annotations
 
 import argparse
 import difflib
-from typing import Any
+from typing import Any, cast
 
 from clak.core.argp import errors
 from clak.core.argp.actions import SubParsersAction
 from clak.core.argp.capabilities import ArgparseCapabilities
+
+
+def _tag_error(err: argparse.ArgumentError, parser: argparse.ArgumentParser) -> None:
+    """Record the parser that raised *err* (read back by the dispatcher)."""
+    cast("Any", err).clak_parser = parser
 
 
 class ArgumentParser(argparse.ArgumentParser):
@@ -59,7 +64,7 @@ class ArgumentParser(argparse.ArgumentParser):
     def _get_formatter(self):
         if self._validating_action:
             try:
-                return self.formatter_class(prog=self.prog, width=80)
+                return cast("Any", self.formatter_class)(prog=self.prog, width=80)
             except TypeError:  # custom formatter without a ``width`` option
                 pass
         return super()._get_formatter()
@@ -74,7 +79,7 @@ class ArgumentParser(argparse.ArgumentParser):
         if getattr(self, "exit_on_error", True):
             return super().error(message)
         err = argparse.ArgumentError(None, message)
-        err.clak_parser = self
+        _tag_error(err, self)
         raise err
 
     def _check_value(self, action, value):
@@ -144,7 +149,7 @@ class ArgumentParser(argparse.ArgumentParser):
             return super().parse_known_args(args, namespace)
         except argparse.ArgumentError as err:
             if getattr(err, "clak_parser", None) is None:
-                err.clak_parser = self
+                _tag_error(err, self)
             raise
 
     def parse_args(self, args=None, namespace=None):
@@ -155,6 +160,6 @@ class ArgumentParser(argparse.ArgumentParser):
                 self.error(msg)
             err = argparse.ArgumentError(None, msg)
             leaf = getattr(parsed, "__cli_self__", None)
-            err.clak_parser = getattr(leaf, "parser", None) or self
+            _tag_error(err, getattr(leaf, "parser", None) or self)
             raise err
         return parsed

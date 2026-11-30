@@ -17,3 +17,6 @@ UV_PYTHON_PREFERENCE = "only-system"
 TASK_OUTPUT = "{% if get_env(name='CI', default='') %}prefixed{% else %}interleaved{% endif %}"
 
 _.path = ".venv/bin"
+
+# Port for `task docs:serve` (zensical). Override: DOCS_PORT=8001 task docs:serve
+DOCS_PORT = "{{ get_env(name='DOCS_PORT', default='8000') }}"

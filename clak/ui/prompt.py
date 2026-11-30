@@ -52,10 +52,9 @@ class TextPrompt(UIComponent):
                 return None
             try:
                 value = self.cast(raw) if self.cast else raw
-                if self.validate is not None:
-                    # validate may return False or raise ValueError
-                    if self.validate(value) is False:
-                        raise ValueError("invalid value")
+                # validate may return False or raise ValueError
+                if self.validate is not None and self.validate(value) is False:
+                    raise ValueError("invalid value")
             except ValueError as err:
                 self.write(f"Invalid: {err}")
                 continue
@@ -135,11 +134,8 @@ class ChoicePrompt(UIComponent):
         suffix = f" [{self.default}]" if self.default is not None else ""
         for _ in range(self.max_tries):
             raw = self.readline(f"Choice{suffix}: ").strip()
-            if not raw and self.default is not None and not self.dangerous:
+            if not raw and self.default is not None:
                 return self.default
-            if not raw and self.dangerous:
-                self.write("An explicit yes or no is required.")
-                continue
             if raw.isascii() and raw.isdigit() and 1 <= int(raw) <= len(self.choices):
                 return self.choices[int(raw) - 1]
             for item in self.choices:

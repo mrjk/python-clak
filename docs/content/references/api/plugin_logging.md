@@ -44,7 +44,7 @@ automatically.
       show_source: false
       members:
         - LoggingOptMixin
-        - get_app_logger
+        - configure_logging
         - DEFAULT_LOG_LEVEL
         - DEFAULT_LOG_LEVELS
 
