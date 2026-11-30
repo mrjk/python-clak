@@ -2,11 +2,9 @@
 
 from __future__ import annotations
 
-from clak.views.base import DEFAULT_FORMAT, OUTPUT_FORMATS, ClakView
-from clak.views.columns import DEFAULT_SORT_MODE
+from clak.views.base import DEFAULT_FORMAT, ClakView
 from clak.views.dataset import DEFAULT_COLUMN_SCAN, Dataset, ViewDataError
 from clak.views.formatters import render_payload
-from clak.views.serialize import STRUCTURED_FORMATS, check_format
 from clak.views.settings import ListSettings, ShowSettings, TableSettings
 
 
@@ -37,49 +35,6 @@ def _project_list_columns(payload, columns, column_scan=DEFAULT_COLUMN_SCAN):
         return payload
     strict = dataset.row_type != "mapping"
     return dataset.select(columns, strict_names=strict).to_payload()
-
-
-def format_show_payload(
-    payload,
-    fmt,
-    columns=None,
-    sort_columns=None,
-    sort_mode=DEFAULT_SORT_MODE,
-    add_index=True,
-):
-    """Render a single show payload as yaml, json, or csv."""
-    check_format(fmt, OUTPUT_FORMATS - {DEFAULT_FORMAT}, OUTPUT_FORMATS)
-    settings = {
-        "columns": columns,
-        "sort_columns": sort_columns,
-        "sort_mode": sort_mode,
-        "add_index": add_index,
-    }
-    return render_payload(payload, "one", fmt, settings)
-
-
-def format_list_payload(
-    payload,
-    fmt,
-    columns=None,
-    sort_columns=None,
-    sort_mode=DEFAULT_SORT_MODE,
-    column_scan=DEFAULT_COLUMN_SCAN,
-):
-    """Render a list payload as yaml or json with original values.
-
-    Unlike the table path, this does not fill missing cells with ``"-"``,
-    strip tabs, add Index columns, or otherwise adapt values for display.
-    Sort is applied to the projected payload before serialization.
-    Non-tabular payloads (e.g. a list of scalars) are dumped as-is.
-    """
-    check_format(fmt, STRUCTURED_FORMATS)
-    settings = {
-        "columns": columns,
-        "sort_columns": sort_columns,
-        "sort_mode": sort_mode,
-    }
-    return render_payload(payload, "list", fmt, settings, column_scan)
 
 
 class TableView(ClakView):

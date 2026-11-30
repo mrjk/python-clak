@@ -21,7 +21,9 @@ class ClakContext(ObjectNamespace):
     """
 
     # Each field is declared once; ``__dict__`` keys (and thus ``as_kwargs``)
-    # are exactly these names plus lazily cached ``facts``.
+    # are exactly these names plus lazily cached ``facts``. Mixin-owned fields
+    # (set by their hooks, ``None``/empty otherwise) are declared at the end so
+    # they are part of the contract and always reach ``cli_group(**kwargs)``.
     registry: dict
     name: str
     app_name: str
@@ -44,6 +46,11 @@ class ClakContext(ObjectNamespace):
     cli_last: bool = False
     cli_hooks: dict = field(default_factory=dict)
     cli_index: int = 0
+    # Published by mixins (also under ``ctx.plugins``), see ``clak.comp``.
+    work_dir: str | None = None  # WorkDirMixin
+    config: dict | None = None  # XDGConfFileMixin, else None
+    interactive: bool | None = None  # RuntimeOptMixin
+    assume_yes: bool | None = None  # RuntimeOptMixin
 
     def __post_init__(self):
         # Copy so callers' dicts are never shared with the context.

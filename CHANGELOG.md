@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+### Changed
+
+- `ClakContext` now declares `work_dir`, `config`, `interactive` and
+  `assume_yes` (default `None`). They are always present in
+  `ctx.as_kwargs()`, so every `cli_group(**kwargs)` receives them.
+- `clak.comp.logging.get_app_logger` is renamed `configure_logging` (it
+  returns nothing); `LOG_SUFFIX_FLAT` / `LOG_SUFFIX_NESTED` name the
+  `"==FLAT=="` / `"==NESTED=="` values.
+- `TableListFormatter` strips tabs the same way for dicts and lists, also
+  with `expand_keys=False`.
+- Removed the unused `format_show_payload` / `format_list_payload`.
+
 ### Fixed
 
 - `Command(X, help_flags=False)` no longer crashes with `TypeError`: the

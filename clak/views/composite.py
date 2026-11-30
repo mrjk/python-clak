@@ -28,10 +28,6 @@ class Section(NamedTuple):
     meta: dict
 
 
-def _section_kind(view: ClakView) -> str:
-    return view.section_kind
-
-
 def _as_section_meta(raw) -> dict:
     """Keep only non-empty ``title`` / ``description`` strings."""
     if raw is None:

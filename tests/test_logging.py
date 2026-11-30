@@ -163,7 +163,9 @@ def test_log_colors_hook_reads_meta_env(monkeypatch):
         def cli_run(self, **_):
             return None
 
-    with patch("clak.comp.logging.configure_logging", side_effect=_capture_configure_logging):
+    with patch(
+        "clak.comp.logging.configure_logging", side_effect=_capture_configure_logging
+    ):
         App(parse=False, add_help=False).dispatch([])
 
     assert captured.get("colors") is False
