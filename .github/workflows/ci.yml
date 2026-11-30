@@ -2,12 +2,12 @@
 name: CI
 
 # Runs the full test gate on every branch push. Also reused by the Release
-# workflows (_release.yml, release-tag.yml) as their test gate (workflow_call).
+# workflow (release.yml) as its test gate (workflow_call).
 
 # yamllint disable-line rule:truthy
 on:
   push:
-    branches: ["**"]  # branches only: tag pushes are tested by Release tag
+    branches: ["**"]  # branches only: tag pushes are tested by Release
   workflow_dispatch:
   workflow_call:
 
