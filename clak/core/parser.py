@@ -14,7 +14,7 @@ Dispatch and exception handling live in ``clak.core._dispatch`` and
 
 import argparse
 import logging
-from typing import Any
+from typing import Any, cast
 
 from clak import exception
 from clak.core._dispatch import Dispatcher
@@ -251,7 +251,7 @@ class ParserNode(Node):
             self.proc_name = self.parser.prog
         else:
             self.parser = parser
-            self.proc_name = self.parent.proc_name
+            self.proc_name = cast("ParserNode", self.parent).proc_name
             # add_parser() builds ClakArgumentParser without clak_instance.
             self.parser.clak_instance = self
 
@@ -358,6 +358,7 @@ class ParserNode(Node):
         """Register ``-h/--help``; runs first so it leads usage and options."""
         if not self.add_help or not hasattr(self.parser, "add_argument"):
             return
+        specs: list[dict[str, Any]]
         if self._is_help_split():
             specs = [
                 dict(
@@ -462,9 +463,9 @@ class ParserNode(Node):
     # Argument management
     # ========================
 
-    def _skip_argument_names(self) -> set:
+    def _skip_argument_names(self) -> frozenset[str]:
         """Names of class Argument attrs to omit (view mixins override)."""
-        return set()
+        return frozenset()
 
     def _prepare_argument(self, key: str, arg: Argument) -> Argument:
         """Hook to adjust an argument before attach (view mixins override)."""
@@ -527,7 +528,7 @@ class ParserNode(Node):
 
     def _iter_ancestor_flags(self):
         """``(dest, Argument)`` flags defined locally on ancestors, closest first."""
-        node = self.parent
+        node: Any = self.parent
         while node:
             yield from node.local_flag_arguments.items()
             node = node.parent

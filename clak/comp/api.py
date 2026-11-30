@@ -35,6 +35,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from clak import _optional
+from clak.comp._base import MixinBase
 from clak.core.descriptors import Argument, MetaSetting
 from clak.core.parser import Parser
 from clak.exception import ClakParseError, ClakUserError
@@ -259,7 +260,7 @@ def _body_to_argv(  # noqa: C901 - one flat pass over argparse action kinds
     return argv + positionals
 
 
-class ApiServerMixin:
+class ApiServerMixin(MixinBase):
     """Root mixin: route discovery, request execution, server start."""
 
     meta__config__api_host = MetaSetting(help=f"Listen address ({DEFAULT_HOST})")

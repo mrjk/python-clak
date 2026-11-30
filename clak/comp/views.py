@@ -48,6 +48,7 @@ import logging
 from dataclasses import dataclass, field
 from typing import Any, Callable, Mapping
 
+from clak.comp._base import MixinBase
 from clak.core.descriptors import Argument, MetaSetting
 from clak.views import (
     DataView,
@@ -178,16 +179,13 @@ _SYNTAX_THEME_SETTING = MetaSetting(
 )
 
 
-class _ViewMixinBase:
+class _ViewMixinBase(MixinBase):
     """Shared view-mixin plumbing: option registry, hook, settings collection."""
 
     # Options added by this class (not inherited); see ``_view_option_map``.
     _view_options: tuple[ViewOption, ...] = ()
     # When True, ``Meta.view_syntax_theme`` feeds the ``theme`` setting.
     _uses_syntax_theme = False
-
-    # Provided by ``ParserNode`` (the concrete class these mixins combine with).
-    query_cfg_parents: Callable[..., Any]
 
     meta__config__view_cli_options = MetaSetting(
         help=(

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from clak.views.base import DEFAULT_FORMAT, ClakView
-from clak.views.dataset import DEFAULT_COLUMN_SCAN, Dataset, ViewDataError
+from clak.views.dataset import DEFAULT_COLUMN_SCAN, Dataset, Kind, ViewDataError
 from clak.views.formatters import render_payload
 from clak.views.settings import ListSettings, ShowSettings, TableSettings
 
@@ -41,7 +41,7 @@ class TableView(ClakView):
     "Table view base: shared settings for Show and List"
 
     settings_class = TableSettings
-    kind = None  # "list" or "one"
+    kind: Kind = "list"  # "list" or "one"; set by Show/List
     tabular = True
     # Forwarded to every table section / to the primary section only.
     section_all_keys = frozenset({"yaml_cells"})

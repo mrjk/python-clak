@@ -12,6 +12,7 @@ import logging
 import sys
 from types import SimpleNamespace
 
+from clak.comp._base import MixinBase
 from clak.core.descriptors import Argument
 from clak.core.parser import Parser
 
@@ -122,7 +123,7 @@ class CompRenderCmdMixin(CompRenderMixin):
         self.print_completion_stdout(args)
 
 
-class CompRenderOptMixin(CompRenderMixin):
+class CompRenderOptMixin(CompRenderMixin, MixinBase):
     """Completion options support mixin.
 
     Adds a ``--completion`` flag that prints bash argcomplete shellcode

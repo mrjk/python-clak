@@ -72,6 +72,7 @@ from types import SimpleNamespace
 
 from clak._optional import optional
 from clak.common import env_bool
+from clak.comp._base import MixinBase
 from clak.core._dispatch import TRACE_FLAG
 from clak.core.descriptors import Argument, MetaSetting
 from clak.exception import ClakAppError
@@ -217,7 +218,7 @@ def _log_colors_env(node) -> str:
     )
 
 
-class LoggingOptMixin:
+class LoggingOptMixin(MixinBase):
     "Logging options support"
 
     verbosity = Argument(
@@ -426,7 +427,7 @@ class LoggingOptMixin:
             log_config.max_level,
         )
         for name, conf in logger_config.items():
-            logger.info("  %s: %s", logging.getLevelName(conf["level"]), name)
+            logger.info("  %s: %s", logging.getLevelName(int(conf["level"])), name)
         if log_silent:
             if logs_silenced:
                 logger.info("Logging to WARNING: %s", ", ".join(log_silent))

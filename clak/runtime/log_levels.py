@@ -108,11 +108,11 @@ def add_logging_level(  # noqa: C901 - mirrors stdlib level registration
 
     _acquire()
     try:
-        registered_num = logging.getLevelName(level_name)
+        registered_num = logging._nameToLevel.get(level_name)
         logger_class = logging.getLoggerClass()
         logger_adapter = logging.LoggerAdapter
 
-        if registered_num != "Level " + level_name:
+        if registered_num is not None:
             items_found += 1
             items_conflict += check_conflict(
                 registered_num != level_num,

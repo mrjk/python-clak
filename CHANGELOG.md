@@ -16,6 +16,8 @@
 
 ### Fixed
 
+- `ChoicePrompt` no longer raises `AttributeError` when answered with an
+  empty line and a default (it read a `dangerous` flag only `ConfirmPrompt` has).
 - `Command(X, help_flags=False)` no longer crashes with `TypeError`: the
   Clak-only `help_flags` kwarg is no longer passed to argparse.
 - The internal `__cli_self__` is now a parser default instead of a hidden

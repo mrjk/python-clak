@@ -65,11 +65,9 @@ class ClakView:
 
     def __init_subclass__(cls, **kwargs):
         super().__init_subclass__(**kwargs)
-        if (
-            cls.__dict__.get("settings_class")
-            and "settings_default" not in cls.__dict__
-        ):
-            cls.settings_default = cls.settings_class.defaults()
+        settings_class = cls.__dict__.get("settings_class")
+        if settings_class and "settings_default" not in cls.__dict__:
+            cls.settings_default = settings_class.defaults()
 
     def __init__(self, payload=None, **kwargs):
         self.settings = kwargs or {}
