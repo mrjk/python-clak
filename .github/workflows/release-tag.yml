@@ -1,0 +1,44 @@
+---
+name: Release tag
+
+# Pushing a v* tag (e.g. local `task release-push`): test, then publish that
+# tag to PyPI.
+#
+# Tags pushed by "Release stable" / "Release unstable" use GITHUB_TOKEN, which
+# does not start a new run, so nothing is published twice.
+# See docs/content/about/release.md
+
+# yamllint disable-line rule:truthy
+on:
+  push:
+    tags: ["v*"]
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test
+    uses: ./.github/workflows/ci.yml
+
+  publish:
+    name: Publish to PyPI
+    needs: test
+    runs-on: ubuntu-latest
+    environment: pypi
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Setup CI
+        uses: ./.github/actions/setup-ci
+        with:
+          python_version: "3.12"
+
+      - name: Publish to PyPI
+        uses: ./.github/actions/publish-pypi
+        with:
+          pypi_token: ${{ secrets.PYPI_TOKEN }}

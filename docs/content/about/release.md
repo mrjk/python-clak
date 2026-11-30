@@ -9,8 +9,8 @@ Maintainer guide to bump, tag, and publish `mrjk.clak` to PyPI.
 | Preview | `task pre-release-show` / `task release-show` / `task changelog-show` |
 | Bump + changelog + commit + tag | `task pre-release` / `task release` |
 | Push | `task release-push` (`git push --follow-tags`) |
-| Publish | **Release** workflow on `v*` tags (or `task publish_pypi` manually) |
-| All of the above from GitHub | Actions → **Release** → Run workflow ([details](#release-from-github)) |
+| Publish | **Release tag** workflow on `v*` tags (or `task publish_pypi` manually) |
+| All of the above from GitHub | Actions → **Release stable** / **Release unstable** → Run workflow ([details](#release-from-github)) |
 
 Releases are driven by [commitizen](https://commitizen-tools.github.io/commitizen/)
 (config: `[tool.commitizen]` in `pyproject.toml`). One `cz bump` call:
@@ -24,8 +24,8 @@ Releases are driven by [commitizen](https://commitizen-tools.github.io/commitize
 Version lives only in `pyproject.toml`. `clak.__version__` is read on first
 access from installed package metadata (`importlib.metadata.version("mrjk.clak")`).
 
-Pushing a `v*` tag runs the **Release** workflow (`.github/workflows/release.yml`):
-test gate, then `task publish_pypi` (the bump job is skipped). Requires a GitHub environment named `pypi` with secret
+Pushing a `v*` tag runs the **Release tag** workflow (`.github/workflows/release-tag.yml`):
+test gate, then `task publish_pypi`. Requires a GitHub environment named `pypi` with secret
 `PYPI_TOKEN` (PyPI API token).
 
 ## Prerequisites
@@ -80,29 +80,45 @@ uv run cz bump --changelog 0.7.0a2  # same, with a generated changelog section
 
 ## Release from GitHub
 
-The **Release** workflow (`.github/workflows/release.yml`) does the same from a
-button: **Actions → Release → Run workflow**.
+Two workflows do the same from a button, each with only its own options:
+
+- **Actions → Release stable → Run workflow** (`.github/workflows/release-stable.yml`)
+- **Actions → Release unstable → Run workflow** (`.github/workflows/release-unstable.yml`)
+
+Both call the same pipeline (`.github/workflows/_release.yml`).
+
+### Release stable
 
 | Input | Default | Meaning |
 |-------|---------|---------|
-| Use workflow from | – | `main`/`master`: stable release; `develop`: pre-release; other branches are refused |
+| Use workflow from | – | `main` or `master`; other branches are refused |
 | `dry_run` | **on** | Bump, build, and show the next version and changelog section in the run summary; tests are skipped, nothing is pushed or published |
-| `prerelease` | `alpha` | Pre-release phase on `develop` (`alpha`, `beta`, `rc`) |
 | `increment` | `auto` | Override the increment detected from commits (`PATCH`, `MINOR`, `MAJOR`) |
 
-Jobs:
+### Release unstable (pre-release)
 
-1. **Test** (skipped on dry run): full test gate, reused from the **CI** workflow (`ci.yml`, Python 3.10–3.13)
-2. **Bump and Tag**: `cz bump --changelog` on the runner, `uv build` (uploaded as
+| Input | Default | Meaning |
+|-------|---------|---------|
+| Use workflow from | – | Usually `develop`; any branch except `main`/`master` |
+| `dry_run` | **on** | Same as above |
+| `phase` | `alpha` | Pre-release phase (`alpha`, `beta`, `rc`); phases only move forward |
+| `increment` | `auto` | Same as above |
+
+### Jobs
+
+1. **Check branch**: refuses a branch that does not fit the release kind, in
+   seconds, before the test gate
+2. **Test** (skipped on dry run): full test gate, reused from the **CI** workflow (`ci.yml`, Python 3.10–3.13)
+3. **Bump and Tag**: `cz bump` on the runner, `uv build` (uploaded as
    the `dist-vX.Y.Z` artifact), run summary; if not a dry run, pushes the commit
    and tag together (`git push --atomic`)
-3. **Publish to PyPI** (skipped on dry run): checks out the tag and publishes it to
+4. **Publish to PyPI** (skipped on dry run): checks out the tag and publishes it to
    PyPI (`pypi` environment, `PYPI_TOKEN`)
 
 Notes:
 
-- Tags pushed by the workflow do not start a second Release run (GitHub does not
-  start workflows from `GITHUB_TOKEN` pushes), so nothing is published twice.
+- Tags pushed by these workflows do not start a **Release tag** run (GitHub does
+  not start workflows from `GITHUB_TOKEN` pushes), so nothing is published twice.
   If **Publish to PyPI** fails after the push, use **Re-run failed jobs** on
   that run: it checks out the same tag.
 - If `main` is protected (branch protection or ruleset), allow GitHub Actions to

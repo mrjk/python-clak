@@ -1,62 +1,68 @@
 ---
-name: Release
+name: Release (reusable)
 
-# Two ways in:
+# Shared release pipeline, called by "Release stable" (release-stable.yml)
+# and "Release unstable" (release-unstable.yml). Not run on its own.
 #
-# 1. Release button: Actions -> Release -> Run workflow.
-#    The branch picked in "Use workflow from" selects the mode:
-#      main/master -> stable release (cz bump)
-#      develop     -> pre-release   (cz bump --prerelease <phase>)
-#    Dry run (default) skips tests, bumps and builds on the runner, then shows
-#    the next version and changelog section: nothing is pushed or published.
+# check -> test -> bump -> publish
+#   check:   branch fits the release kind (fails fast, before the test gate)
+#   test:    full test gate (ci.yml), skipped on dry run
+#   bump:    cz bump + build + run summary; pushes commit and tag unless dry run
+#   publish: PyPI, skipped on dry run
 #
-# 2. Pushing a v* tag (e.g. local `task release-push`): test, then publish
-#    that tag. The bump job is skipped.
-#
-# Tags pushed by the button run use GITHUB_TOKEN, which does not start a new
-# run, so nothing is published twice.
+# No concurrency block here: callers set it (same group in caller and callee
+# would deadlock).
 # See docs/content/about/release.md
 
 # yamllint disable-line rule:truthy
 on:
-  push:
-    tags: ["v*"]
-  workflow_dispatch:
+  workflow_call:
     inputs:
-      dry_run:
-        description: "Dry run: bump, build, show changelog; no tests, no push, no publish"
-        type: boolean
-        default: true
+      kind:
+        description: "stable | prerelease"
+        type: string
+        required: true
       prerelease:
-        description: "Pre-release phase (develop only)"
-        type: choice
-        options: [alpha, beta, rc]
+        description: "Pre-release phase: alpha | beta | rc (prerelease only)"
+        type: string
         default: alpha
       increment:
-        description: "Version increment (auto = detected from commits)"
-        type: choice
-        options: [auto, PATCH, MINOR, MAJOR]
+        description: "auto | PATCH | MINOR | MAJOR"
+        type: string
         default: auto
-
-concurrency:
-  group: release
-  cancel-in-progress: false
+      dry_run:
+        description: "Bump, build, show changelog; no tests, no push, no publish"
+        type: boolean
+        default: true
 
 permissions:
   contents: read
 
 jobs:
+  check:
+    name: Check branch
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Check release preconditions
+        env:
+          CHECK_ONLY: "true"
+          KIND: ${{ inputs.kind }}
+          BRANCH: ${{ github.ref_name }}
+        run: bash ./scripts/release_bump.sh
+
   test:
     name: Test
-    # Dry run only previews the next version: skip the test gate
-    if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.dry_run) }}
+    needs: check
+    if: ${{ !inputs.dry_run }}
     uses: ./.github/workflows/ci.yml
 
   bump:
     name: Bump and Tag
-    needs: test
+    needs: [check, test]
     # Run when test passed or was skipped (dry run), not when it failed
-    if: ${{ !cancelled() && !failure() && github.event_name == 'workflow_dispatch' }}
+    if: ${{ !cancelled() && !failure() }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -75,7 +81,7 @@ jobs:
       - name: Bump version, changelog, commit and tag (local)
         id: bump
         env:
-          KIND: ${{ github.ref_name == 'develop' && 'prerelease' || 'stable' }}
+          KIND: ${{ inputs.kind }}
           BRANCH: ${{ github.ref_name }}
           PRERELEASE: ${{ inputs.prerelease }}
           INCREMENT: ${{ inputs.increment }}
@@ -110,20 +116,14 @@ jobs:
 
   publish:
     name: Publish to PyPI
-    needs: [test, bump]
-    # Tag push: bump is skipped, publish the pushed tag.
-    # Button: publish the tag bump created, unless dry run.
-    if: >-
-      always() && needs.test.result == 'success' && (
-        github.event_name == 'push' ||
-        (needs.bump.result == 'success' && !inputs.dry_run)
-      )
+    needs: bump
+    if: ${{ !cancelled() && !failure() && !inputs.dry_run }}
     runs-on: ubuntu-latest
     environment: pypi
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: ${{ needs.bump.outputs.tag || github.ref }}
+          ref: ${{ needs.bump.outputs.tag }}
 
       - name: Setup CI
         uses: ./.github/actions/setup-ci
