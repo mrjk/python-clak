@@ -99,6 +99,7 @@ jobs:
         env:
           BRANCH: ${{ github.ref_name }}
           DRY_RUN: ${{ inputs.dry_run }}
+          TASK_OUTPUT: interleaved  # prefixes would corrupt the markdown summary
         run: task release-summary >> "$GITHUB_STEP_SUMMARY"
 
       - name: Push commit and tag

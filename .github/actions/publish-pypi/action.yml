@@ -17,4 +17,4 @@ runs:
       shell: bash
       env:
         UV_PUBLISH_TOKEN: ${{ inputs.pypi_token }}
-      run: task --output prefixed publish_pypi
+      run: task publish_pypi

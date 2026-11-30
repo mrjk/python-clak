@@ -13,4 +13,7 @@ shellcheck = "0.10.0"
 UV_PYTHON = "{{ get_env(name='PYTHON_VERSION', default='3.12') }}"
 UV_PYTHON_PREFERENCE = "only-system"
 
+# Task output style: prefixed in CI (GitHub sets CI=true), plain locally.
+TASK_OUTPUT = "{% if get_env(name='CI', default='') %}prefixed{% else %}interleaved{% endif %}"
+
 _.path = ".venv/bin"
