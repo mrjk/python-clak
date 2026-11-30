@@ -190,10 +190,7 @@ def resolve_column_index(col, headers):
             raise KeyError(
                 "Column index 0 is invalid; use 1 for first column or -1 for last"
             )
-        if col < 0:
-            idx = len(headers) + col
-        else:
-            idx = col - 1
+        idx = len(headers) + col if col < 0 else col - 1
         if idx < 0 or idx >= len(headers):
             choices = ", ".join(str(header) for header in headers)
             raise KeyError(f"Column index {col} out of range, choices: {choices}")

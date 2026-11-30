@@ -274,9 +274,11 @@ class CompositeView(ClakView):
         blocks = []
         for name, view, meta in sections:
             blocks.append(f"# section: {name}")
-            for key in ("title", "description"):
-                if key in meta:
-                    blocks.append(f"# {key}: {meta[key]}")
+            blocks.extend(
+                f"# {key}: {meta[key]}"
+                for key in ("title", "description")
+                if key in meta
+            )
             blocks.append(view.section_csv(settings, primary=name == primary_name))
             blocks.append("")
         return "\n".join(blocks).rstrip() + "\n"

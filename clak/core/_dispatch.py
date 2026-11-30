@@ -89,6 +89,7 @@ class Dispatcher:
             trace = True
 
         self._terminate(error, trace)
+        return None  # unreachable: _terminate always exits
 
     @staticmethod
     def _raw_argv(args: Any) -> list:

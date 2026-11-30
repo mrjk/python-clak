@@ -204,7 +204,9 @@ def _iter_nodes(node):
 _FORBIDDEN_DESTS = frozenset({"help", "version", "work_dir", "conf_file"})
 
 
-def _body_to_argv(parser: argparse.ArgumentParser, body: dict) -> list[str]:
+def _body_to_argv(  # noqa: C901 - one flat pass over argparse action kinds
+    parser: argparse.ArgumentParser, body: dict
+) -> list[str]:
     """Turn ``{dest: value}`` into argv tokens using the parser's actions.
 
     Internal dests (``__cli_cmd__N``, ...) are not part of the API: they are
@@ -249,8 +251,8 @@ def _body_to_argv(parser: argparse.ArgumentParser, body: dict) -> list[str]:
                     raise ClakParseError(f"Invalid value for {dest!r}: {v!r}")
                 positionals.append(v)
         elif action.nargs in (None, "?"):
-            for v in values:  # repeatable for append actions
-                argv.append(f"{flag}={v}")
+            # repeatable for append actions
+            argv.extend(f"{flag}={v}" for v in values)
         else:
             argv.append(flag)
             argv.extend(f"{v}" for v in values)

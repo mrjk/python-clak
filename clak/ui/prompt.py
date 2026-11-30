@@ -52,10 +52,9 @@ class TextPrompt(UIComponent):
                 return None
             try:
                 value = self.cast(raw) if self.cast else raw
-                if self.validate is not None:
-                    # validate may return False or raise ValueError
-                    if self.validate(value) is False:
-                        raise ValueError("invalid value")
+                # validate may return False or raise ValueError
+                if self.validate is not None and self.validate(value) is False:
+                    raise ValueError("invalid value")
             except ValueError as err:
                 self.write(f"Invalid: {err}")
                 continue

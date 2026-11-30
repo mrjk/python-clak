@@ -151,7 +151,7 @@ class ClakView:
         cli_settings = dict(cli_settings or {})
         merged = dict(existing)
         for key, cli_val in cli_settings.items():
-            old_val = existing.get(key, None)
+            old_val = existing.get(key)
             if old_val is not None and old_val != cli_val:
                 logger.info(
                     "CLI option %s=%r overrides view setting %r",

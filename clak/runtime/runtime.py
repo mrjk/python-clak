@@ -6,6 +6,7 @@ Local-only detection; no DNS or NSS.
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import os
 import shutil
@@ -73,10 +74,8 @@ def _detect_ctty() -> str | None:
     except OSError:
         return None
     finally:
-        try:
+        with contextlib.suppress(OSError):
             os.close(fd)
-        except OSError:
-            pass
 
 
 def _read_parent_cmd(ppid: int) -> str | None:

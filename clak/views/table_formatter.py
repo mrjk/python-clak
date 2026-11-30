@@ -403,10 +403,7 @@ class TableShowFormatter(_TableFormatter):
             choices = list(range(len(data)))
             index_name = "Index"
 
-        if columns is None:
-            columns = choices
-        else:
-            columns = resolve_column_keys(columns, choices)
+        columns = choices if columns is None else resolve_column_keys(columns, choices)
 
         if not isinstance(add_index, bool):
             raise TypeError(f"add_index must be a bool, got {type(add_index).__name__}")
@@ -449,6 +446,39 @@ def _explode_item(key, value):
     return {"Key": key, "Value": value}
 
 
+def _field(item, name):
+    "Cell source: *name* of a mapping or sequence item, ``-`` when missing."
+    if isinstance(item, Mapping):
+        return item.get(name, "-")
+    try:
+        return item[name]
+    except (IndexError, KeyError, TypeError):
+        return "-"
+
+
+class _ColumnResolver:
+    "Resolve requested columns once, against the first expanded item."
+
+    def __init__(self, columns):
+        self.columns = columns
+        self._resolved = False
+
+    def resolve(self, item):
+        if not self._resolved:
+            self._resolved = True
+            if isinstance(item, Mapping):
+                available = list(item.keys())
+            else:
+                available = list(range(len(item)))
+            if self.columns is None:
+                self.columns = available
+            else:
+                self.columns = resolve_column_keys(
+                    self.columns, available, strict_names=False
+                )
+        return self.columns
+
+
 class TableListFormatter(_TableFormatter):
     "Table list items"
 
@@ -479,11 +509,9 @@ class TableListFormatter(_TableFormatter):
             )
 
         if isinstance(data, Mapping):
-            items = data.items()
-            explode = True
+            items, explode = data.items(), True
         elif isinstance(data, Sequence):
-            items = enumerate(data)
-            explode = False
+            items, explode = enumerate(data), False
         else:
             raise ValueError(
                 f"Data must be a list of dictionaries or lists, got {type(data)}"
@@ -494,43 +522,19 @@ class TableListFormatter(_TableFormatter):
                 value = replace_tabs(value, remove_tabs)
             return yaml_cell(value) if yaml_cells else value
 
+        resolver = _ColumnResolver(columns)
         rows = []
-        resolved = False
-
-        def resolve_columns(item):
-            nonlocal columns, resolved
-            if resolved:
-                return columns
-            resolved = True
-            if isinstance(item, Mapping):
-                available = list(item.keys())
-            else:
-                available = list(range(len(item)))
-            if columns is None:
-                columns = available
-            else:
-                columns = resolve_column_keys(columns, available, strict_names=False)
-            return columns
-
-        def field(item, name):
-            if isinstance(item, Mapping):
-                return item.get(name, "-")
-            try:
-                return item[name]
-            except (IndexError, KeyError, TypeError):
-                return "-"
-
         for idx, value in items:
             if not expand_keys:
-                # Whole item is one cell
-                rows.append([idx, cell(value)])
+                rows.append([idx, cell(value)])  # whole item is one cell
                 continue
             if explode:
                 value = _explode_item(idx, value)
             row = [idx] if add_index else []
-            row.extend(cell(field(value, name)) for name in resolve_columns(value))
+            row.extend(cell(_field(value, name)) for name in resolver.resolve(value))
             rows.append(row)
 
+        columns = resolver.columns
         if expand_keys and add_index and columns is not None:
             columns = ["Index", *columns]
         return rows, columns or ["Key", "Value"]

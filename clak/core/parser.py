@@ -204,7 +204,7 @@ class ParserNode(Node):
         self,
         add_help: bool = True,
         parent: "ParserNode | None" = None,
-        name: str | None = None,
+        name: str | None = None,  # accepted for API compat; name comes from Meta
         key: str | None = None,
         parser: ClakArgumentParser | None = None,
         proc_name: str | None = None,
@@ -290,7 +290,7 @@ class ParserNode(Node):
         "Create a new parser"
         usage, desc, epilog = self.help_texts({"self": self})
         # parse_intermixed / allow_abbrev are set by _install_help.
-        parser = ClakArgumentParser(
+        return ClakArgumentParser(
             prog=self.proc_name,
             usage=usage,
             description=desc,
@@ -299,7 +299,6 @@ class ParserNode(Node):
             exit_on_error=False,
             clak_instance=self,
         )
-        return parser
 
     def get_help_formatter_class(self):
         """Return the legacy ``help_formatter`` marker class for this node.

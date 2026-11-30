@@ -43,7 +43,7 @@ if _missing_styles or _extra_styles:
     )
 
 
-def add_logging_level(
+def add_logging_level(  # noqa: C901 - mirrors stdlib level registration
     level_name,
     level_num,
     method_name=None,
