@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, Any
 
 from clak.common import CleandocProxy, deindent_docstring
 from clak.core.help_render import HelpArg
+from clak.core.nodes import query_cfg
 
 if TYPE_CHECKING:
     from clak.core.parser import ParserNode
@@ -286,14 +287,8 @@ class Argument(ArgParseItem):
         """
         parser = config.parser
         args, kwargs = self.build_params(key)
-        kwargs = dict(kwargs)
         if attach_overrides:
             kwargs.update(attach_overrides)
-        if not isinstance(args, tuple):
-            raise TypeError(
-                f"Args must be a tuple for {self.__class__.__name__}: {type(args)}"
-            )
-
         help_group_title = _help_group_title_from_kwargs(key, kwargs)
         exclusive_key = kwargs.pop("exclusive_group", None)
         kwargs.pop("propagate", None)
@@ -426,13 +421,11 @@ class SubParser(ArgParseItem):
         # Fetch help from class
         parser_help = self.kwargs.get(
             "help",
-            self.cls.query_cfg_inst(
-                self.cls, "help_description", default=self.cls.__doc__
-            ),
+            query_cfg(self.cls, "help_description", default=self.cls.__doc__),
         )
         parser_help_enabled = self.kwargs.get(
             "help_flags",
-            self.cls.query_cfg_inst(self.cls, "help_flags", default=True),
+            query_cfg(self.cls, "help_flags", default=True),
         )
 
         # Create a new subparser for this command (flat structure)

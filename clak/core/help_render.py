@@ -345,11 +345,14 @@ def _help_width() -> int:
     return _term_width(40)
 
 
+HELP_TOPIC_PREFIX = "--help-"
+
+
 def topic_flag(title: str) -> str:
     """``--help-<slug>`` flag for an option group title."""
     slug = title.lower().removesuffix(" options").strip()
     slug = "".join(ch if ch.isalnum() else "-" for ch in slug).strip("-")
-    return f"--help-{slug}"
+    return f"{HELP_TOPIC_PREFIX}{slug}"
 
 
 def _is_collapsible(item: HelpArg, collapsed_titles) -> bool:

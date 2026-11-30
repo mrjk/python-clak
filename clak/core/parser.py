@@ -32,6 +32,7 @@ from clak.core.descriptors import (
 )
 from clak.core.help_render import (
     HELP_SUBCOMMANDS_ALL,
+    HELP_TOPIC_PREFIX,
     HelpArg,
     HelpLayout,
     HelpRenderer,
@@ -254,7 +255,7 @@ class ParserNode(Node):
             # add_parser() builds ClakArgumentParser without clak_instance.
             self.parser.clak_instance = self
 
-        self._install_help_flag()
+        self._install_help_short_flags()
 
         # Init _subparsers
         self._subparsers = None
@@ -294,7 +295,7 @@ class ParserNode(Node):
             usage=usage,
             description=desc,
             epilog=epilog,
-            add_help=False,  # help flags are owned by _install_help_flags
+            add_help=False,  # help flags are owned by _install_help_*_flags
             exit_on_error=False,
             clak_instance=self,
         )
@@ -349,12 +350,12 @@ class ParserNode(Node):
                     flag,
                     action=HelpAllAction,
                     const=title,
-                    dest=f"help_{flag[7:].replace('-', '_')}",
+                    dest=f"help_{flag[len(HELP_TOPIC_PREFIX) :].replace('-', '_')}",
                     default=argparse.SUPPRESS,
                     help=argparse.SUPPRESS,
                 )
 
-    def _install_help_flag(self) -> None:
+    def _install_help_short_flags(self) -> None:
         """Register ``-h/--help``; runs first so it leads usage and options."""
         if not self.add_help or not hasattr(self.parser, "add_argument"):
             return
@@ -388,7 +389,7 @@ class ParserNode(Node):
             item.help_flag = True
             self.help_args.append(item)
 
-    def _install_help_flags(self) -> None:
+    def _install_help_long_flags(self) -> None:
         """Register ``--help-all`` and ``--help-<topic>`` (needs the layout)."""
         if not self.add_help or not hasattr(self.parser, "add_argument"):
             return
@@ -425,7 +426,7 @@ class ParserNode(Node):
         if self.help_color_enabled():
             renderer.colorizer = help_document_colorizer
         self.help_renderer = renderer
-        self._install_help_flags()
+        self._install_help_long_flags()
         self.parser.clak_help_renderer = renderer
         self.parser.parse_intermixed = self.query_cfg_parents(
             "parse_intermixed", default=True

@@ -10,10 +10,33 @@ from typing import Any
 from clak.common import UNSET, Sentinel
 from clak.exception import ConfigurationError, MissingMetaError
 
-__all__ = ["NOT_SET", "Node"]
+__all__ = ["NOT_SET", "Node", "query_cfg"]
 
 
 NOT_SET = Sentinel("<NOT_SET>")  # falsy "no value" marker, distinct from None
+
+
+def query_cfg(obj, name, default=UNSET):
+    """Read setting *name* on *obj* (a node or a node class), no parent walk.
+
+    Lookup: ``_<name>``, ``Meta.<name>``, ``meta__<name>``, then *default*.
+    Dict/list values are copied. Raises ``IndexError`` when nothing matches.
+    """
+    out = getattr(obj, f"_{name}", NOT_SET)
+    if out is NOT_SET:
+        out = getattr(getattr(obj, "Meta", None), name, NOT_SET)
+    if out is NOT_SET:
+        out = getattr(obj, f"meta__{name}", NOT_SET)
+    if out is NOT_SET:
+        if default is UNSET:
+            raise IndexError(
+                f"Setting '{name}' has not been declared before being used in '{obj!r}'"
+            )
+        return default
+
+    if isinstance(out, (dict, list)):
+        out = copy.copy(out)
+    return out
 
 
 class Node:
@@ -102,19 +125,4 @@ class Node:
         Lookup: ``self._<name>``, ``self.Meta.<name>``, ``self.meta__<name>``,
         then *default*. Raises ``IndexError`` when nothing matches.
         """
-        out = getattr(self, f"_{name}", NOT_SET)
-        if out is NOT_SET:
-            out = getattr(getattr(self, "Meta", None), name, NOT_SET)
-        if out is NOT_SET:
-            out = getattr(self, f"meta__{name}", NOT_SET)
-        if out is NOT_SET:
-            if default is UNSET:
-                raise IndexError(
-                    f"Setting '{name}' has not been declared before being used"
-                    f" in '{self!r}'"
-                )
-            return default
-
-        if isinstance(out, (dict, list)):
-            out = copy.copy(out)
-        return out
+        return query_cfg(self, name, default)
