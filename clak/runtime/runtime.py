@@ -93,9 +93,10 @@ def _read_parent_cmd(ppid: int) -> str | None:
 
 
 def _read_parent_exe(ppid: int, parent_cmd: str | None) -> str | None:
-    exe_path = f"/proc/{ppid}/exe"
+    # readlink raises when the link is missing (no procfs, e.g. macOS) or
+    # unreadable; realpath would silently return the /proc path itself.
     try:
-        return os.path.realpath(exe_path)
+        return os.readlink(f"/proc/{ppid}/exe")
     except OSError:
         pass
     if parent_cmd:

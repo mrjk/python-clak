@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- `Command(X, help_flags=False)` no longer crashes with `TypeError`: the
+  Clak-only `help_flags` kwarg is no longer passed to argparse.
+- The internal `__cli_self__` is now a parser default instead of a hidden
+  `--__cli_self__` flag, so argv (or an API body) can no longer replace the
+  dispatched command and crash dispatch.
+- API: request bodies can no longer set internal dests (`__cli_self__`,
+  `__cli_cmd__N`, reported as unknown arguments) or `conf_file` (rejected
+  like `work_dir`).
+- `ctx.runtime.parent_exe` falls back to the parent's argv[0] when
+  `/proc/<pid>/exe` is missing or unreadable (e.g. macOS), so `from_shell`
+  works there; it used to hold the `/proc` path itself.
+
 ## v0.7.0a2 (2026-11-30)
 
 ### Fixed

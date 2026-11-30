@@ -433,6 +433,8 @@ class SubParser(ArgParseItem):
             first_doc_line(parser_help), variables={"key": key, "self": config}
         )
         parser_kwargs = dict(self.kwargs)
+        # Clak-only kwarg (read above): argparse.ArgumentParser rejects it.
+        parser_kwargs.pop("help_flags", None)
         parser_kwargs.update(
             {
                 "add_help": False,  # help flags are installed by the child ParserNode

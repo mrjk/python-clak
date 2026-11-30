@@ -476,7 +476,7 @@ class ParserNode(Node):
         This method:
         1. Collects arguments from meta__arguments_dict
         2. Collects arguments defined as class attributes
-        3. Adds internal arguments like __cli_self__
+        3. Records this node as the ``__cli_self__`` default (the parsed leaf)
         4. Creates all argument parser entries
         5. Copies ancestor flags onto this parser when inherit is on
         """
@@ -486,8 +486,9 @@ class ParserNode(Node):
             arguments, Argument, skip=self._skip_argument_names()
         )
 
-        # Add __cli_self__ argument
-        arguments["__cli_self__"] = Argument(help=argparse.SUPPRESS, default=self)
+        # A parser default, not an Argument: an Argument would register a
+        # hidden ``--__cli_self__`` flag that argv (or an API body) could set.
+        self.parser.set_defaults(__cli_self__=self)
 
         ancestor_dests, ancestor_strings = self._ancestor_flag_index()
         local_flags: dict[str, Argument] = {}

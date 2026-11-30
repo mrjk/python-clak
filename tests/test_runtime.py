@@ -293,3 +293,24 @@ def test_terminal_size_prefers_clak_columns(monkeypatch):
     monkeypatch.setenv("CLAK_COLUMNS", "60")
     assert terminal_size() == (60, 30)
     assert _help_width() == 58
+
+
+def test_read_parent_exe_falls_back_to_argv0_without_procfs(monkeypatch):
+    """No readable ``/proc/<pid>/exe`` (macOS, other user): use argv[0]."""
+    from clak.runtime.runtime import _read_parent_exe
+
+    def no_procfs(path):
+        raise FileNotFoundError(path)
+
+    monkeypatch.setattr("clak.runtime.runtime.os.readlink", no_procfs)
+    assert _read_parent_exe(4242, "/bin/zsh -l") == "/bin/zsh"
+    assert _read_parent_exe(4242, None) is None
+
+
+def test_read_parent_exe_reads_proc_link(monkeypatch):
+    from clak.runtime.runtime import _read_parent_exe
+
+    monkeypatch.setattr(
+        "clak.runtime.runtime.os.readlink", lambda _path: "/usr/bin/bash"
+    )
+    assert _read_parent_exe(4242, "ignored") == "/usr/bin/bash"

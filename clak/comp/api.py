@@ -199,13 +199,18 @@ def _iter_nodes(node):
         yield from _iter_nodes(child)
 
 
-# Options that must never be driven from a request body.
-_FORBIDDEN_DESTS = frozenset({"help", "version", "work_dir"})
+# Options that must never be driven from a request body (process-level
+# paths and help/version actions).
+_FORBIDDEN_DESTS = frozenset({"help", "version", "work_dir", "conf_file"})
 
 
 def _body_to_argv(parser: argparse.ArgumentParser, body: dict) -> list[str]:
-    """Turn ``{dest: value}`` into argv tokens using the parser's actions."""
-    actions = {a.dest: a for a in parser._actions}
+    """Turn ``{dest: value}`` into argv tokens using the parser's actions.
+
+    Internal dests (``__cli_cmd__N``, ...) are not part of the API: they are
+    reported as unknown arguments.
+    """
+    actions = {a.dest: a for a in parser._actions if not a.dest.startswith("__")}
     unknown = set(body) - set(actions)
     if unknown:
         raise ClakParseError(f"Unknown argument(s): {', '.join(sorted(unknown))}")
