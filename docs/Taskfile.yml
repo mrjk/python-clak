@@ -65,6 +65,13 @@ tasks:
 
   gen_class_graph:
     desc: generate package class diagrams
+    # Skipped when sources are unchanged and outputs exist (force: --force)
+    sources:
+      - "../{{.PKG_DIR}}/**/*.py"
+      - Taskfile.yml
+    generates:
+      - content/images/*.svg
+      - content/images/schema_*/*.svg
     cmds:
       - mkdir -p content/images
       - "{{.PY}} pyreverse -my -A -o svg -p {{.PKG}} -d content/images/ ../{{.PKG_DIR}}/"
@@ -97,7 +104,7 @@ tasks:
     desc: serve zensical website locally
     cmds:
       - task: prep_doc
-      - "{{.PY}} zensical serve"
+      - "{{.PY}} zensical serve --dev-addr localhost:${DOCS_PORT:-8000}"
 
   build:
     desc: Build zensical site into site/
