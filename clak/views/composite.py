@@ -161,9 +161,9 @@ class CompositeView(ClakView):
     def _resolve_primary(self, sections: Sequence[Section]) -> Section:
         if self.primary_name is None:
             return sections[0]
-        for name, view, meta in sections:
-            if name == self.primary_name:
-                return name, view, meta
+        for section in sections:
+            if section.name == self.primary_name:
+                return section
         names = [name for name, _, _ in sections]
         raise ValueError(
             f"primary section {self.primary_name!r} not found; available: {names}"

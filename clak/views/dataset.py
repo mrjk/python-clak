@@ -58,10 +58,11 @@ class Dataset:
         row_type: shape of the source rows, used by :meth:`to_payload`.
     """
 
-    columns: tuple
-    rows: tuple
+    # Any sequence is accepted; ``__post_init__`` stores tuples.
+    columns: Sequence
+    rows: Sequence
     kind: Kind = "list"
-    index: tuple | None = None
+    index: Sequence | None = None
     row_type: str = "mapping"
 
     def __post_init__(self):
