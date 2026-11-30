@@ -135,6 +135,10 @@ def _logger_entry(**conf):
     }
 
 
+LOG_SUFFIX_FLAT = "==FLAT=="  # {log_prefix}.{ClassName}
+LOG_SUFFIX_NESTED = "==NESTED=="  # {log_prefix} + dotted command path
+
+
 def _dotted_suffix(value):
     """Normalize a logger suffix so a non-empty value starts with ``.``."""
     suffix = str(value)
@@ -143,14 +147,14 @@ def _dotted_suffix(value):
     return suffix
 
 
-def get_app_logger(
+def configure_logging(
     loggers=None,
     level="WARNING",
     colors=False,
     formatter="default",
     level_styles=None,
 ):
-    "Instanciate application logger"
+    "Apply the application logging configuration (dictConfig); returns nothing"
 
     loggers = loggers or {}
 
@@ -368,76 +372,79 @@ class LoggingOptMixin:
         )
 
     def cli_hook__logging(self, instance, ctx, **_):
-        "Inject or create logger into instance"
+        "Configure logging once (first node), then bind a logger to *instance*"
 
         logger.debug("Load Logging hook for %s", instance)
+        if ctx.cli_first:
+            self._configure_logging(instance, ctx)
+        self._bind_logger(instance, ctx)
 
-        # Read config from the walked node so a subcommand's Meta wins.
+    def _configure_logging(self, instance, ctx):
+        "Build the logging config from Meta + CLI flags and apply it."
+        log_levels = instance.query_cfg_parents("log_levels", default=None)
+        log_silent = instance.query_cfg_parents("log_silent", default=None)
+        log_default_level = instance.query_cfg_parents(
+            "log_default_level", default=DEFAULT_LOG_LEVEL
+        )
+        if log_default_level is None:
+            log_default_level = DEFAULT_LOG_LEVEL
+        log_verbosity = ctx.args.verbosity
+        log_colors = resolve_log_colors(
+            ctx.args.get("log_colors"),
+            env_value=env_bool(_log_colors_env(instance)),
+        )
+
+        log_silent = log_silent or []
+        if not isinstance(log_silent, list) or not all(
+            isinstance(name, str) for name in log_silent
+        ):
+            raise TypeError("log_silent must be a list of logger names")
+
+        user_config = self.assemble_user_config(log_levels or DEFAULT_LOG_LEVELS)
+        log_config = self.select_user_config(user_config, req=log_verbosity)
+
+        logger_config = {
+            "": _logger_entry(level=self._log_level(log_default_level)),
+        }
+        logger_config.update(log_config.config)
+
+        logs_silenced = log_verbosity < log_config.max_level
+        if logs_silenced:
+            for logger_name in log_silent:
+                logger_config[logger_name] = _logger_entry(level=logging.WARNING)
+
+        configure_logging(
+            loggers=logger_config,
+            level=logging.NOTSET,
+            formatter=ctx.args.log_format,
+            colors=log_colors,
+        )
+
+        logger.info(
+            "Logging set to %s/%s",
+            log_verbosity,
+            log_config.max_level,
+        )
+        for name, conf in logger_config.items():
+            logger.info("  %s: %s", logging.getLevelName(conf["level"]), name)
+        if log_silent:
+            if logs_silenced:
+                logger.info("Logging to WARNING: %s", ", ".join(log_silent))
+            else:
+                logger.info("All configured logs are shown")
+
+    def _bind_logger(self, instance, ctx):
+        "Set ``instance.logger`` and publish the naming choices in ``ctx.plugins``."
         log_prefix = instance.query_cfg_parents("log_prefix", default=None)
         log_suffix = instance.query_cfg_parents("log_suffix", default=None)
-
-        if ctx.cli_first:
-            log_levels = instance.query_cfg_parents("log_levels", default=None)
-            log_silent = instance.query_cfg_parents("log_silent", default=None)
-            log_default_level = instance.query_cfg_parents(
-                "log_default_level", default=DEFAULT_LOG_LEVEL
-            )
-            if log_default_level is None:
-                log_default_level = DEFAULT_LOG_LEVEL
-            log_verbosity = ctx.args.verbosity
-            log_colors = resolve_log_colors(
-                ctx.args.get("log_colors"),
-                env_value=env_bool(_log_colors_env(instance)),
-            )
-
-            log_silent = log_silent or []
-            if not isinstance(log_silent, list) or not all(
-                isinstance(name, str) for name in log_silent
-            ):
-                raise TypeError("log_silent must be a list of logger names")
-
-            user_config = self.assemble_user_config(log_levels or DEFAULT_LOG_LEVELS)
-            log_config = self.select_user_config(user_config, req=log_verbosity)
-
-            logger_config = {
-                "": _logger_entry(level=self._log_level(log_default_level)),
-            }
-            logger_config.update(log_config.config)
-
-            logs_silenced = log_verbosity < log_config.max_level
-            if logs_silenced:
-                for logger_name in log_silent:
-                    logger_config[logger_name] = _logger_entry(level=logging.WARNING)
-
-            get_app_logger(
-                loggers=logger_config,
-                level=logging.NOTSET,
-                formatter=ctx.args.log_format,
-                colors=log_colors,
-            )
-
-            logger.info(
-                "Logging set to %s/%s",
-                log_verbosity,
-                log_config.max_level,
-            )
-            for name, conf in logger_config.items():
-                logger.info("  %s: %s", logging.getLevelName(conf["level"]), name)
-            if log_silent:
-                if logs_silenced:
-                    logger.info("Logging to WARNING: %s", ", ".join(log_silent))
-                else:
-                    logger.info("All configured logs are shown")
-
-        # Create internal logger instance if not already created
         if log_suffix is None:
-            log_suffix = "==FLAT=="
+            log_suffix = LOG_SUFFIX_FLAT
 
         if log_suffix == argparse.SUPPRESS:
             suffix = ""
-        elif log_suffix == "==FLAT==":
+        elif log_suffix == LOG_SUFFIX_FLAT:
             suffix = f".{instance.__class__.__name__}"
-        elif log_suffix == "==NESTED==":
+        elif log_suffix == LOG_SUFFIX_NESTED:
             suffix = _dotted_suffix(instance.get_fname(attr="key"))
         else:
             suffix = _dotted_suffix(log_suffix)

@@ -8,7 +8,7 @@ import pytest
 
 from clak import Argument, Command, Parser
 from clak.comp import logging as logging_plugin
-from clak.comp.logging import LoggingOptMixin, get_app_logger
+from clak.comp.logging import LoggingOptMixin, configure_logging
 from clak.core._dispatch import TRACE_DEST, TRACE_FLAG
 from clak.exception import ClakAppError
 from clak.runtime.settings import resolve_log_colors
@@ -58,7 +58,7 @@ def test_excess_verbosity_is_clamped(logging_mixin):
 
 
 def test_logger_configuration_filters_to_stderr(capsys):
-    get_app_logger(
+    configure_logging(
         loggers={"test.clak": {"level": logging.INFO}},
         level=logging.NOTSET,
     )
@@ -76,7 +76,7 @@ def test_logger_configuration_filters_to_stderr(capsys):
 def test_colors_fall_back_when_coloredlogs_is_unavailable(monkeypatch):
     block_imports(monkeypatch, "coloredlogs")
 
-    get_app_logger(colors=True)
+    configure_logging(colors=True)
 
 
 def test_log_colors_flag_always_declared():
@@ -151,9 +151,9 @@ def test_log_colors_hook_reads_meta_env(monkeypatch):
 
     captured = {}
 
-    def _capture_get_app_logger(*args, **kwargs):
+    def _capture_configure_logging(*args, **kwargs):
         captured["colors"] = kwargs.get("colors")
-        return get_app_logger(*args, **kwargs)
+        return configure_logging(*args, **kwargs)
 
     class App(LoggingOptMixin, Parser):
         class Meta:
@@ -163,7 +163,7 @@ def test_log_colors_hook_reads_meta_env(monkeypatch):
         def cli_run(self, **_):
             return None
 
-    with patch("clak.comp.logging.get_app_logger", side_effect=_capture_get_app_logger):
+    with patch("clak.comp.logging.configure_logging", side_effect=_capture_configure_logging):
         App(parse=False, add_help=False).dispatch([])
 
     assert captured.get("colors") is False
@@ -179,7 +179,7 @@ def test_trace_flag_dest_matches_dispatch_contract():
 def test_subcommand_meta_log_suffix_overrides_root(monkeypatch):
     """A plain subcommand's Meta.log_suffix is honored by the root's hook."""
     # Avoid global dictConfig: it would detach clak loggers from caplog.
-    monkeypatch.setattr(logging_plugin, "get_app_logger", lambda **_: None)
+    monkeypatch.setattr(logging_plugin, "configure_logging", lambda **_: None)
     seen = {}
 
     class Child(Parser):
