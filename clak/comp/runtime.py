@@ -26,17 +26,25 @@ from clak.common import to_boolean
 from clak.comp.ui import set_ui_settings
 from clak.core.descriptors import Argument
 from clak.exception import ClakUserError
+from clak.runtime.envvars import declare, lookup, node_prefixes
 from clak.ui import detect_interactive
 
 logger = logging.getLogger(__name__)
 
-INTERACTIVE_ENV = "CLAK_INTERACTIVE"
+ENV_INTERACTIVE = declare(
+    "INTERACTIVE",
+    "str",
+    owner="runtime",
+    help="When to prompt: auto, always, never (or a boolean).",
+)
+INTERACTIVE_ENV = "CLAK_INTERACTIVE"  # default name, for help/docs
 INTERACTIVE_CHOICES = ("auto", "always", "never")
 
 
-def _env_interactive(env: Mapping[str, str]) -> str | None:
-    """Parse ``$CLAK_INTERACTIVE`` into auto/always/never, or None."""
-    raw = str(env.get(INTERACTIVE_ENV, "")).strip().lower()
+def _env_interactive(env: Mapping[str, str], prefixes=None) -> str | None:
+    """Parse ``$<PREFIX>_INTERACTIVE`` into auto/always/never, or None."""
+    name, raw = lookup(ENV_INTERACTIVE, prefixes, env) or (INTERACTIVE_ENV, "")
+    raw = raw.strip().lower()
     if not raw:
         return None
     if raw in INTERACTIVE_CHOICES:
@@ -44,7 +52,7 @@ def _env_interactive(env: Mapping[str, str]) -> str | None:
     try:
         return "always" if to_boolean(raw) else "never"
     except ValueError:
-        logger.warning("Ignoring invalid %s=%r", INTERACTIVE_ENV, raw)
+        logger.warning("Ignoring invalid %s=%r", name, raw)
         return None
 
 
@@ -53,6 +61,7 @@ def resolve_runtime(
     env: Mapping[str, str] | None = None,
     stdin: IO[str] | None = None,
     stderr: IO[str] | None = None,
+    prefixes=None,
 ) -> dict:
     """Resolve runtime flags (pure function, no side effects).
 
@@ -61,6 +70,7 @@ def resolve_runtime(
         env: environment (default ``os.environ``).
         stdin: input stream used for TTY detection (default ``sys.stdin``).
         stderr: error stream used for TTY detection (default ``sys.stderr``).
+        prefixes: env prefixes (default: process-wide, see ``Meta.env_prefixes``).
 
     Returns:
         ``{"interactive": bool, "assume_yes": bool, "mode": str, "source": str}``
@@ -82,7 +92,7 @@ def resolve_runtime(
     if no_input:
         when = "never"
     elif when is None:
-        when, source = _env_interactive(env), "env"
+        when, source = _env_interactive(env, prefixes), "env"
 
     if when in (None, "auto"):
         interactive = detect_interactive(stdin, stderr, env)
@@ -130,7 +140,12 @@ class RuntimeOptMixin:
 
     def cli_hook__runtime(self, instance, ctx, **_):
         """Resolve runtime flags and publish them on ctx."""
-        values = resolve_runtime(vars(ctx.args), stdin=sys.stdin, stderr=sys.stderr)
+        values = resolve_runtime(
+            vars(ctx.args),
+            stdin=sys.stdin,
+            stderr=sys.stderr,
+            prefixes=node_prefixes(instance),
+        )
         ctx.plugins["runtime"] = values
         ctx.interactive = values["interactive"]
         ctx.assume_yes = values["assume_yes"]

@@ -38,3 +38,16 @@ def _restore_logging():
         logger.setLevel(level)
         logger.propagate = propagate
         logger.disabled = disabled
+
+
+@pytest.fixture(autouse=True)
+def _restore_env_prefixes():
+    """Keep the process-wide env prefixes from leaking between tests."""
+    from clak.runtime.envvars import default_prefixes, set_default_prefixes
+    from clak.runtime.settings import ClakSettings
+
+    saved = default_prefixes()
+    yield
+    if default_prefixes() != saved:
+        set_default_prefixes(saved)
+        ClakSettings.set_current(None)

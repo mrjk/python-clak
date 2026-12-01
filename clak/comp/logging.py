@@ -76,9 +76,12 @@ from clak.comp._base import MixinBase
 from clak.core._dispatch import TRACE_FLAG
 from clak.core.descriptors import Argument, MetaSetting
 from clak.exception import ClakAppError
+from clak.runtime.envvars import get as env_get
+from clak.runtime.envvars import node_prefixes
 from clak.runtime.log_levels import register_clak_log_levels
 from clak.runtime.settings import CLAK_LOG_COLORS_ENV as DEFAULT_LOG_COLORS_ENV
 from clak.runtime.settings import (
+    ENV_LOG_COLORS,
     LOG_FORMAT,
     ClakSettings,
     apply_coloredlogs_defaults,
@@ -212,10 +215,23 @@ def configure_logging(
 
 
 def _log_colors_env(node) -> str:
-    """Env var name read for ``--log-colors`` (``Meta.log_colors_env``)."""
-    return (
-        node.query_cfg_parents("log_colors_env", default=None) or DEFAULT_LOG_COLORS_ENV
-    )
+    """Env var name(s) read for ``--log-colors``, for help text.
+
+    ``Meta.log_colors_env`` (legacy alias) wins; else the names built from
+    ``Meta.env_prefixes``, joined by ``/``.
+    """
+    alias = node.query_cfg_parents("log_colors_env", default=None)
+    if alias:
+        return alias
+    return "/".join(ENV_LOG_COLORS.names(node_prefixes(node)))
+
+
+def _log_colors_value(node):
+    """Env value for ``--log-colors`` (None when unset)."""
+    alias = node.query_cfg_parents("log_colors_env", default=None)
+    if alias:
+        return env_bool(alias)
+    return env_get(ENV_LOG_COLORS, node_prefixes(node))
 
 
 class LoggingOptMixin(MixinBase):
@@ -392,7 +408,7 @@ class LoggingOptMixin(MixinBase):
         log_verbosity = ctx.args.verbosity
         log_colors = resolve_log_colors(
             ctx.args.get("log_colors"),
-            env_value=env_bool(_log_colors_env(instance)),
+            env_value=_log_colors_value(instance),
         )
 
         log_silent = log_silent or []

@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Added
+
+- `clak.runtime.envvars`: env vars are declared once (`declare`, `EnvVar`) and
+  resolved with configurable prefixes. `Meta.env_prefixes` (default
+  `("CLAK",)`) lets an app read `MYAPP_*`, `CLAK_*` or both, by priority.
+  See `documentations/environment.md`.
+- `InspectMixin` (alias `ClakInspect`): `--cli-inspect[=env|mixins|tree|runtime|all]`.
+
 ### Changed
 
 - `ClakContext` now declares `work_dir`, `config`, `interactive` and

@@ -87,6 +87,7 @@ All mixins are importable from `clak` (and from `clak.comp`).
 | `XDGCacheDirMixin` | `--cache-dir` (default `$XDG_CACHE_HOME/<app>`) | `app_name` | `ctx.args.cache_dir` | [Config](config.md) |
 | `XDGLogDirMixin` | `--log-dir` (default `$XDG_CACHE_HOME/<app>/logs`) | `app_name` | `ctx.args.log_dir` | [Config](config.md) |
 | `WorkDirMixin` | `-W`/`--work-dir` | - | `ctx.work_dir`, `ctx.plugins["work_dir"]` (also changes the process cwd) | [Config](config.md) |
+| `InspectMixin` (`ClakInspect`) | `--cli-inspect[=env\|mixins\|tree\|runtime\|all]` | - | - | [Environment](environment.md) |
 | `ApiServerMixin` | - (use `ApiServeCmd` for `--host`, `--port`, `--auth-user`, `--auth-password`) | `api_host`, `api_port`, `api_driver`, `api_auth_user`, `api_auth_password` | - | - |
 | `ApiEndpointMixin` | - | `api_path` | - | - |
 | `RichHelpMixin` | - | sets `help_formatter` to the Rich formatter | - | [Help](help.md) |
