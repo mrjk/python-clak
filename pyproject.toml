@@ -60,6 +60,7 @@ dev = [
     "ty>=0.0.1a20",
     "pytest>=8.3.4,<9",
     "pytest-cov>=6.0.0,<7",
+    "pytest-xdist>=3.6,<4",
     "jupyterlab>=4.3.4,<5",
     "pytest-regressions>=2.6.0,<3",
     "pytest-clarity>=1.0.1,<2",

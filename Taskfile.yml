@@ -164,13 +164,33 @@ tasks:
 
   test_lint_full:
     desc: run all linting tests
+    deps:
+      - test_lint
+      - lint_yaml
+      - lint_markdown
+      - lint_shell
+      - lint_ci_matrix
+      - docs:test
+
+  lint_yaml:
+    internal: true
     cmds:
-      - task: test_lint
       - "{{.PY}} yamllint $( git ls-files | grep '\\.yml$' )"
+
+  lint_markdown:
+    internal: true
+    cmds:
       - "{{.PY}} pymarkdownlnt scan $( git ls-files | grep '\\.md$' | grep -v 'docs/' )"
+
+  lint_shell:
+    internal: true
+    cmds:
       - shellcheck $( git ls-files | grep '\.sh$' )
+
+  lint_ci_matrix:
+    internal: true
+    cmds:
       - bash ./scripts/check_ci_matrix.sh
-      - task: docs:test
 
   # Tests
   # =============
@@ -178,12 +198,10 @@ tasks:
   test:
     desc: Test everything
     once: true
-    cmds:
-      - task: test_pytest
-      - task: test_regressions
-      # - task: test_lab
-      # - task: test_examples
-      - task: test_lint_full
+    deps:
+      - test_pytest
+      - test_regressions
+      - test_lint_full
 
 
   # test_lab:
@@ -191,10 +209,10 @@ tasks:
   #   cmds:
   #     - bash ./scripts/run_python_scripts.sh lab 'test[0-9]*'
 
-  # test_examples:
-  #   dest: Test examples
-  #   cmds:
-  #     - bash ./scripts/run_python_scripts.sh examples 'example[0-9]*'
+  test_examples:
+    desc: Run example scripts (in parallel)
+    cmds:
+      - "{{.PY}} bash ./scripts/run_python_scripts.sh examples 'script*.py'"
 
   fix_regressions:
     desc: Fix regressions
@@ -213,7 +231,7 @@ tasks:
       - sh: '{{.PY}} python -c "import pytest_tagging"'
         msg: "Incomplete uv env (pytest-tagging missing). Run: task setup"
     cmds:
-      - "{{.PY}} pytest tests/ -vv --cov=clak --cov-report term-missing --tags unit-tests examples-unit"
+      - "{{.PY}} pytest tests/ -vv -n auto --cov=clak --cov-report term-missing --tags unit-tests examples-unit"
 
   test_regressions:
     desc: Test for regressions (slow)
@@ -226,7 +244,7 @@ tasks:
       - sh: '{{.PY}} python -c "import pytest_tagging"'
         msg: "Incomplete uv env (pytest-tagging missing). Run: task setup"
     cmds:
-      - "{{.PY}} pytest tests/ --tags examples-regressions examples-regressions-cli"
+      - "{{.PY}} pytest tests/ -n auto --tags examples-regressions examples-regressions-cli"
 
   test_matrix:
     desc: Run pytest matrix (3.10–3.13) via mise + isolated .venvs

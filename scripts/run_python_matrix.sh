@@ -97,11 +97,11 @@ run_tests() {
 
   echo "=== pytest (unit) @ ${ver} ==="
   with_matrix_venv "$venv_dir" env CLAK_COLORS=false \
-    "$pytest_bin" tests/ -vv --tags unit-tests examples-unit
+    "$pytest_bin" tests/ -vv -n auto --tags unit-tests examples-unit
 
   echo "=== pytest (regressions + CLI regressions) @ ${ver} ==="
   with_matrix_venv "$venv_dir" env CLAK_COLORS=false \
-    "$pytest_bin" tests/ --tags examples-regressions examples-regressions-cli
+    "$pytest_bin" tests/ -n auto --tags examples-regressions examples-regressions-cli
 }
 
 FAILED=()
