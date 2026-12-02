@@ -140,6 +140,7 @@ max-complexity = 12
 "clak/core/parser.py" = ["ARG002"]  # cli_run / _prepare_argument overrides
 "clak/views/{base,formatters}.py" = ["ARG002"]  # view/formatter overridable API
 # tests: fixtures/lambdas/hooks with fixed signatures, explicit `return None`
+"docs/scripts/*" = ["C901"]  # doc generators: linear but branchy rendering
 "tests/**" = ["E402", "B017", "B025", "ARG", "RET", "SIM117"]
 
 [tool.ty.environment]

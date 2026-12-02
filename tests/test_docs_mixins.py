@@ -1,9 +1,20 @@
 """The generated mixin reference must cover every public ``clak.comp`` class."""
 
 import importlib.util
+import os
 from pathlib import Path
+from unittest import mock
+
+import pytest
 
 SCRIPT = Path(__file__).resolve().parents[1] / "docs/scripts/gen_mixin_docs.py"
+
+
+@pytest.fixture(autouse=True)
+def _isolate_env():
+    """The generator sets NO_COLOR/CLAK_COLORS/COLUMNS at import: don't leak them."""
+    with mock.patch.dict(os.environ):
+        yield
 
 
 def _load():

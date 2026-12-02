@@ -18,7 +18,7 @@ import inspect
 import io
 import os
 import sys
-from contextlib import redirect_stderr, redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout, suppress
 from pathlib import Path
 
 os.environ.setdefault("CLAK_COLORS", "false")
@@ -26,11 +26,12 @@ os.environ.setdefault("NO_COLOR", "1")
 os.environ.setdefault("COLUMNS", "88")
 sys.argv[0] = "app"  # stable ``usage:`` prog name in generated help
 
+from importlib import import_module  # noqa: E402
+
 from clak import Parser  # noqa: E402
 from clak.comp import _LAZY_EXPORTS  # noqa: E402
 from clak.core.descriptors import Argument, MetaSetting, SubParser  # noqa: E402
 from clak.core.parser import CLI_HOOK_PREFIX  # noqa: E402
-from importlib import import_module  # noqa: E402
 
 META_PREFIX = "meta__config__"
 DEFAULT_OUT = Path(__file__).resolve().parents[1] / "content/references/comp"
@@ -160,7 +161,7 @@ def md_escape(text: object) -> str:
     return str(text).replace("|", "\\|").replace("\n", " ")
 
 
-def parent_chain(cls: type, known: dict[str, type]) -> list[type]:
+def parent_chain(cls: type) -> list[type]:
     """Direct bases that belong to ``clak.comp`` (private ones included)."""
     return [
         b
@@ -181,11 +182,8 @@ def render_help(cls: type, argv: list[str] | None = None) -> str:
     try:
         app = base(parse=False)
         if argv:
-            with redirect_stdout(buf), redirect_stderr(buf):
-                try:
-                    app.dispatch(argv)
-                except SystemExit:
-                    pass
+            with redirect_stdout(buf), redirect_stderr(buf), suppress(SystemExit):
+                app.dispatch(argv)
             return _scrub(buf.getvalue())
         return _scrub(app.parser.format_help())
     except Exception as err:  # noqa: BLE001 - docs must not crash on one mixin
@@ -196,15 +194,12 @@ def render_sample(cls: type, data, argv: list[str]) -> str:
     """Output of ``cls`` rendering ``data`` (what ``cli_run`` returns) with ``argv``."""
     payload = data() if callable(data) else data
     app_cls = type(
-        "app", (cls, Parser), {"__doc__": "App.", "cli_run": lambda self, **_: payload}
+        "app", (cls, Parser), {"__doc__": "App.", "cli_run": lambda _self, **_: payload}
     )
     buf = io.StringIO()
     try:
-        with redirect_stdout(buf), redirect_stderr(buf):
-            try:
-                app_cls(parse=False).dispatch(argv)
-            except SystemExit:
-                pass
+        with redirect_stdout(buf), redirect_stderr(buf), suppress(SystemExit):
+            app_cls(parse=False).dispatch(argv)
         return _scrub(buf.getvalue())
     except Exception as err:  # noqa: BLE001
         return f"(sample unavailable: {type(err).__name__}: {err})"
@@ -230,7 +225,7 @@ def render_class(name: str, cls: type, known: dict[str, type], level: int = 2) -
     if extra.get("requires"):
         out += [f'!!! note "Requires"\n    {extra["requires"]}', ""]
 
-    parents = parent_chain(cls, known)
+    parents = parent_chain(cls)
     if parents:
         links = ", ".join(
             f"[`{p.__name__}`](#{p.__name__.lower()})"
@@ -370,7 +365,7 @@ def build(out_dir: Path) -> list[str]:
 
     # Inheritance tree (private bases shown too).
     tree = ["## Hierarchy", "", "```text"]
-    roots = [c for c in classes.values() if not parent_chain(c, classes)]
+    roots = [c for c in classes.values() if not parent_chain(c)]
 
     def walk(cls: type, depth: int) -> None:
         tree.append("  " * depth + cls.__name__)
