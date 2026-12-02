@@ -176,6 +176,7 @@ class WorkDirMixin:
         "-W",
         "--work-dir",
         help="Run as if started in this directory (default: current directory)",
+        api=False,
     )
 
     def cli_hook__work_dir(self, instance, ctx, **_):
@@ -238,6 +239,7 @@ class XDGConfFileMixin(_XDGPathMixin):
     conf_file = Argument(
         "--conf-file",
         help="Configuration file to use",
+        api=False,
     )
 
     meta__config__config_required = MetaSetting(
@@ -318,6 +320,7 @@ class XDGDataDirMixin(_XDGPathMixin):
     data_dir = Argument(
         "--data-dir",
         help="Data directory",
+        api=False,
     )
 
 
@@ -327,6 +330,7 @@ class XDGCacheDirMixin(_XDGPathMixin):
     cache_dir = Argument(
         "--cache-dir",
         help="Cache directory",
+        api=False,
     )
 
 
@@ -336,4 +340,5 @@ class XDGLogDirMixin(_XDGPathMixin):
     log_dir = Argument(
         "--log-dir",
         help="Log directory",
+        api=False,
     )

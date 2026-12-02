@@ -16,7 +16,10 @@ Canonical public API (import from ``clak``):
 - Arg / Opt: optional sugar for positionals vs flags (Argument still accepts both)
 - Command: nested subcommand descriptor (``SubParser`` is the class name)
 
-Optional mixins (also from ``clak``): ApiServerMixin, ApiEndpointMixin, LoggingOptMixin, RuntimeOptMixin, RichHelpMixin, LongHelpMixin,
+Errors: ClakUserError (clean CLI error, HTTP 400 or its ``status``), ApiError.
+
+Optional mixins (also from ``clak``): ApiServerMixin, ApiEndpointMixin,
+ApiGet/Post/Put/Patch/DeleteMixin, LoggingOptMixin, RuntimeOptMixin, RichHelpMixin, LongHelpMixin,
 Show/List/Pprint/Raw/Markdown/Rst/Data/CompositeViewMixin, completion,
 XDGConfFileMixin / XDGDataDirMixin / XDGCacheDirMixin / XDGLogDirMixin,
 WorkDirMixin, InspectMixin (ClakInspect).
@@ -32,9 +35,19 @@ from clak.core.argp import ONE_OR_MORE, OPTIONAL, SUPPRESS, ZERO_OR_MORE
 from clak.core.descriptors import Arg, Argument, Opt, SubParser
 from clak.core.help_render import RecursiveHelpFormatter
 from clak.core.parser import Command, Parser, ParserNode
+from clak.exception import ApiError, ClakUserError
 
 if TYPE_CHECKING:
-    from clak.comp.api import ApiEndpointMixin, ApiServeCmd, ApiServerMixin
+    from clak.comp.api import (
+        ApiDeleteMixin,
+        ApiEndpointMixin,
+        ApiGetMixin,
+        ApiPatchMixin,
+        ApiPostMixin,
+        ApiPutMixin,
+        ApiServeCmd,
+        ApiServerMixin,
+    )
     from clak.comp.completion import (
         CompCmdRender,
         CompRenderCmdMixin,
@@ -112,9 +125,16 @@ __all__ = [
     "LongHelpMixin",
     "RichHelpMixin",
     "RstViewMixin",
+    "ApiDeleteMixin",
     "ApiEndpointMixin",
+    "ApiError",
+    "ApiGetMixin",
+    "ApiPatchMixin",
+    "ApiPostMixin",
+    "ApiPutMixin",
     "ApiServeCmd",
     "ApiServerMixin",
+    "ClakUserError",
     "RuntimeOptMixin",
     "SUPPRESS",
     "ShowViewMixin",

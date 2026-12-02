@@ -118,6 +118,7 @@ class RuntimeOptMixin:
         action="store_true",
         default=False,
         help="Answer yes to confirmation prompts",
+        api=False,
     )
 
     interactive = Argument(
@@ -129,6 +130,7 @@ class RuntimeOptMixin:
             "When to prompt: auto (TTY and not CI, default), always, never "
             f"(env: {INTERACTIVE_ENV})"
         ),
+        api=False,
     )
 
     no_input = Argument(
@@ -136,16 +138,29 @@ class RuntimeOptMixin:
         action="store_true",
         default=False,
         help="Never prompt; use defaults or fail (same as --interactive=never)",
+        api=False,
     )
 
     def cli_hook__runtime(self, instance, ctx, **_):
         """Resolve runtime flags and publish them on ctx."""
-        values = resolve_runtime(
-            vars(ctx.args),
-            stdin=sys.stdin,
-            stderr=sys.stderr,
-            prefixes=node_prefixes(instance),
-        )
+        hint = "use --interactive=always to allow prompting"
+        yes_hint = "pass --yes to confirm"
+        if ctx.plugins.get("api"):
+            # HTTP API request: never prompt, never assume yes.
+            values = {
+                "interactive": False,
+                "assume_yes": False,
+                "mode": "never",
+                "source": "api",
+            }
+            hint = yes_hint = "prompts are not available over the HTTP API"
+        else:
+            values = resolve_runtime(
+                vars(ctx.args),
+                stdin=sys.stdin,
+                stderr=sys.stderr,
+                prefixes=node_prefixes(instance),
+            )
         ctx.plugins["runtime"] = values
         ctx.interactive = values["interactive"]
         ctx.assume_yes = values["assume_yes"]
@@ -153,7 +168,7 @@ class RuntimeOptMixin:
             ctx,
             interactive=values["interactive"],
             assume_yes=values["assume_yes"],
-            hint="use --interactive=always to allow prompting",
-            yes_hint="pass --yes to confirm",
+            hint=hint,
+            yes_hint=yes_hint,
         )
         logger.debug("Runtime: %s", values)
