@@ -313,45 +313,45 @@ class App(ListViewMixin, Parser):
 
 === "Mixin (recommended)"
 
-    Return plain data; the mixin sets `cli_view` and renders automatically:
+Return plain data; the mixin sets `cli_view` and renders automatically:
 
-    ```python
-    class App(ListViewMixin, Parser):
-        def cli_run(self, **_):
-            return [{"name": "ada"}, {"name": "linus"}]
-    ```
+```python
+class App(ListViewMixin, Parser):
+    def cli_run(self, **_):
+        return [{"name": "ada"}, {"name": "linus"}]
+```
 
 === "Return a view"
 
-    Build the view yourself (still works with or without a mixin):
+Build the view yourself (still works with or without a mixin):
 
-    ```python
-    from clak import Parser
-    from clak.views import ListView
+```python
+from clak import Parser
+from clak.views import ListView
 
-    class App(Parser):
-        def cli_run(self, **_):
-            return ListView(
-                [{"name": "ada"}, {"name": "linus"}],
-                columns=["name"],
-            )
-    ```
+class App(Parser):
+    def cli_run(self, **_):
+        return ListView(
+            [{"name": "ada"}, {"name": "linus"}],
+            columns=["name"],
+        )
+```
 
 === "Meta.cli_view only"
 
-    No mixin flags — configure the view class yourself:
+No mixin flags — configure the view class yourself:
 
-    ```python
-    from clak import Parser
-    from clak.views import ListView
+```python
+from clak import Parser
+from clak.views import ListView
 
-    class App(Parser):
-        class Meta:
-            cli_view = ListView
+class App(Parser):
+    class Meta:
+        cli_view = ListView
 
-        def cli_run(self, **_):
-            return [{"name": "ada"}, {"name": "linus"}]
-    ```
+    def cli_run(self, **_):
+        return [{"name": "ada"}, {"name": "linus"}]
+```
 
 ## Multiple sections (CompositeView)
 

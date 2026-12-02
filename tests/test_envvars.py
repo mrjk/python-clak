@@ -201,7 +201,9 @@ def test_no_hardcoded_clak_env_reads():
 
     import clak
 
-    pattern = re.compile(r"(environ(\.get)?|getenv|env_bool|env\.get)\(?\[?\s*[\"']CLAK_")
+    pattern = re.compile(
+        r"(environ(\.get)?|getenv|env_bool|env\.get)\(?\[?\s*[\"']CLAK_"
+    )
     root = Path(clak.__file__).parent
     hits = [
         f"{path.relative_to(root)}:{n}"

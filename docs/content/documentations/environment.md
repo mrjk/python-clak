@@ -50,11 +50,11 @@ Types: `str`, `bool`, `int`, `float`, `choice` (with `choices=(...)`). Use
 Add `InspectMixin` (alias `ClakInspect`) to any node:
 
 ```console
-$ myapp --cli-inspect=env      # env vars, names read, values, sources
-$ myapp --cli-inspect=mixins   # MRO: flags, commands, hooks, Meta settings
-$ myapp --cli-inspect=tree     # command tree
-$ myapp --cli-inspect=runtime  # ctx.runtime, ctx.settings, ctx.plugins
-$ myapp --cli-inspect          # all of the above
+myapp --cli-inspect=env      # env vars, names read, values, sources
+myapp --cli-inspect=mixins   # MRO: flags, commands, hooks, Meta settings
+myapp --cli-inspect=tree     # command tree
+myapp --cli-inspect=runtime  # ctx.runtime, ctx.settings, ctx.plugins
+myapp --cli-inspect          # all of the above
 ```
 
 Output is YAML (JSON when PyYAML is missing). Only variables declared by

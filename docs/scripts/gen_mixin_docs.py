@@ -98,7 +98,11 @@ DEFAULT_SAMPLES = {
     },
     "DataViewMixin": {
         "data": RECORD,
-        "runs": [["--format", "json"], ["--format", "yaml"], ["--format", "json", "--compact"]],
+        "runs": [
+            ["--format", "json"],
+            ["--format", "yaml"],
+            ["--format", "json", "--compact"],
+        ],
     },
     "PprintViewMixin": {"data": RECORD, "runs": [[], ["--line-length", "30"]]},
     "RawViewMixin": {"data": "plain text, printed as is", "runs": [[]]},
@@ -120,7 +124,9 @@ def doc_meta(cls: type) -> dict:
 
 
 def category_of(cls: type) -> str:
-    return doc_meta(cls).get("category") or CATEGORY_BY_MODULE.get(cls.__module__, "other")
+    return doc_meta(cls).get("category") or CATEGORY_BY_MODULE.get(
+        cls.__module__, "other"
+    )
 
 
 def load_classes() -> dict[str, type]:
@@ -150,8 +156,17 @@ def _blank_before_lists(text: str) -> str:
     """Markdown needs a blank line before a list that follows a paragraph line."""
     out: list[str] = []
     for line in text.splitlines():
-        is_item = line.lstrip().startswith(("- ", "* ")) or line.lstrip()[:2].rstrip(".").isdigit()
-        if is_item and out and out[-1].strip() and not out[-1].lstrip().startswith(("- ", "* ")) and not out[-1][:1].isspace():
+        is_item = (
+            line.lstrip().startswith(("- ", "* "))
+            or line.lstrip()[:2].rstrip(".").isdigit()
+        )
+        if (
+            is_item
+            and out
+            and out[-1].strip()
+            and not out[-1].lstrip().startswith(("- ", "* "))
+            and not out[-1][:1].isspace()
+        ):
             out.append("")
         out.append(line)
     return "\n".join(out)
@@ -177,7 +192,11 @@ def _scrub(text: str) -> str:
 
 def render_help(cls: type, argv: list[str] | None = None) -> str:
     """``--help`` of ``cls`` mixed into a bare Parser (flags of this mixin only)."""
-    base = cls if issubclass(cls, Parser) else type("app", (cls, Parser), {"__doc__": "App."})
+    base = (
+        cls
+        if issubclass(cls, Parser)
+        else type("app", (cls, Parser), {"__doc__": "App."})
+    )
     buf = io.StringIO()
     try:
         app = base(parse=False)
@@ -210,7 +229,11 @@ def samples_for(name: str, cls: type) -> dict | None:
 
 
 def _fenced(text: str, indent: str = "") -> list[str]:
-    return [f"{indent}```text", *(f"{indent}{ln}".rstrip() for ln in text.splitlines()), f"{indent}```"]
+    return [
+        f"{indent}```text",
+        *(f"{indent}{ln}".rstrip() for ln in text.splitlines()),
+        f"{indent}```",
+    ]
 
 
 def render_class(name: str, cls: type, known: dict[str, type], level: int = 2) -> str:
@@ -250,12 +273,12 @@ def render_class(name: str, cls: type, known: dict[str, type], level: int = 2) -
         out.append("")
 
     meta = {
-        k[len(META_PREFIX):]: v
+        k[len(META_PREFIX) :]: v
         for k, v in own_items(cls, MetaSetting).items()
         if k.startswith(META_PREFIX)
     }
     meta_defaults = {
-        k[len("meta__"):]: v
+        k[len("meta__") :]: v
         for k, v in vars(cls).items()
         if k.startswith("meta__") and not k.startswith(META_PREFIX)
     }
@@ -278,7 +301,10 @@ def render_class(name: str, cls: type, known: dict[str, type], level: int = 2) -
     if hooks:
         out += ["**Hooks:** " + ", ".join(f"`{h}`" for h in hooks), ""]
     if extra.get("ctx"):
-        out += ["**Publishes on ctx:** " + ", ".join(f"`{c}`" for c in extra["ctx"]), ""]
+        out += [
+            "**Publishes on ctx:** " + ", ".join(f"`{c}`" for c in extra["ctx"]),
+            "",
+        ]
     if extra.get("example"):
         out += ["```python", extra["example"].strip("\n"), "```", ""]
 
@@ -303,7 +329,9 @@ def build(out_dir: Path) -> list[str]:
     classes = load_classes()
     by_category: dict[str, dict[str, list[str]]] = {}
     for name, cls in classes.items():
-        by_category.setdefault(category_of(cls), {}).setdefault(cls.__module__, []).append(name)
+        by_category.setdefault(category_of(cls), {}).setdefault(
+            cls.__module__, []
+        ).append(name)
 
     out_dir.mkdir(parents=True, exist_ok=True)
     for old in out_dir.glob("*.md"):
@@ -320,7 +348,14 @@ def build(out_dir: Path) -> list[str]:
     nav: list[str] = ["  - index.md"]
     pages: list[str] = []
 
-    def write_page(slug: str, title: str, blurb: str, modules: list[str], families: dict, level: int):
+    def write_page(
+        slug: str,
+        title: str,
+        blurb: str,
+        modules: list[str],
+        families: dict,
+        level: int,
+    ):
         page = [f"# {title}", "", "<!-- Generated: do not edit. -->", "", blurb, ""]
         rows = []
         for module in modules:
@@ -349,7 +384,9 @@ def build(out_dir: Path) -> list[str]:
             index += ["| Mixin | Description | Flags |", "|---|---|---|"]
             for module in modules:
                 slug = module.rsplit(".", 1)[1]
-                rows = write_page(slug, FAMILIES[module], cat_blurb, [module], families, 2)
+                rows = write_page(
+                    slug, FAMILIES[module], cat_blurb, [module], families, 2
+                )
                 nav.append(f"      - {FAMILIES[module]}: {slug}.md")
                 for name, head, flags in rows:
                     index.append(
@@ -360,7 +397,9 @@ def build(out_dir: Path) -> list[str]:
             nav.append(f"  - {cat_title}: {cat}.md")
             index += ["| Mixin | Description |", "|---|---|"]
             for name, head, _ in rows:
-                index.append(f"| [`{name}`]({cat}.md#{name.lower()}) | {md_escape(head)} |")
+                index.append(
+                    f"| [`{name}`]({cat}.md#{name.lower()}) | {md_escape(head)} |"
+                )
         index.append("")
 
     # Inheritance tree (private bases shown too).

@@ -36,7 +36,9 @@ def test_generation(tmp_path):
     assert "views" in pages
     index = (tmp_path / "index.md").read_text()
     assert "LoggingOptMixin" in index and "ListViewMixin" in index
-    assert "help unavailable" not in "".join(p.read_text() for p in tmp_path.glob("*.md"))
+    assert "help unavailable" not in "".join(
+        p.read_text() for p in tmp_path.glob("*.md")
+    )
 
 
 def test_every_mixin_is_categorized_and_views_have_samples():

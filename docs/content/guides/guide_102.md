@@ -40,63 +40,63 @@ Usage:
 
 === "Main help message"
 
-    The main help message is:
+The main help message is:
 
-    ``` raw linenums="0"
-    $ ./script3.py --help
-    usage: script3.py [-h] [--debug] [--config CONFIG] {command1,command2} ...
+``` raw linenums="0"
+$ ./script3.py --help
+usage: script3.py [-h] [--debug] [--config CONFIG] {command1,command2} ...
 
-    Demo application with options and two subcommands.
+Demo application with options and two subcommands.
 
-    positional arguments:
+positional arguments:
 
-    subcommands:
-      command1                  Execute command 1
-      command2                  Execute command 2
+subcommands:
+  command1                  Execute command 1
+  command2                  Execute command 2
 
-    options:
-      -h, --help                  show this help message and exit
-      --debug                     Enable debug mode (default: False)
-      --config CONFIG, -c CONFIG  Config file path (default: config.yaml)
-    ```
+options:
+  -h, --help                  show this help message and exit
+  --debug                     Enable debug mode (default: False)
+  --config CONFIG, -c CONFIG  Config file path (default: config.yaml)
+```
 
 === "Command1 help message"
 
 
-    While `command1` help message is:
+While `command1` help message is:
 
-    ``` raw linenums="0"
-    $ ./script3.py command1 --help
-    usage: script3.py command1 [-h] [--force]
+``` raw linenums="0"
+$ ./script3.py command1 --help
+usage: script3.py command1 [-h] [--force]
 
-    Command 1, which says hello
+Command 1, which says hello
 
-    options:
-      -h, --help   show this help message and exit
-      --force, -f  Force (default: False)
-    ```
+options:
+  -h, --help   show this help message and exit
+  --force, -f  Force (default: False)
+```
 
 
 === "Command2 help message"
 
 
-    And `command2` help message is:
+And `command2` help message is:
 
-    ``` raw linenums="0"
-    $ ./script3.py command2 --help
-    usage: script3.py command2 [-h] [--alias ALIASES] NAME
+``` raw linenums="0"
+$ ./script3.py command2 --help
+usage: script3.py command2 [-h] [--alias ALIASES] NAME
 
-    Command 2, with option and positional arguments
+Command 2, with option and positional arguments
 
-    positional arguments:
-      NAME                        Name
+positional arguments:
+  NAME                        Name
 
-    options:
-      -h, --help                  show this help message and exit
-      --alias ALIASES, -a ALIASES
-                                  Alias (default: None)
+options:
+  -h, --help                  show this help message and exit
+  --alias ALIASES, -a ALIASES
+                              Alias (default: None)
 
-    ```
+```
 
 Usage examples:
 
