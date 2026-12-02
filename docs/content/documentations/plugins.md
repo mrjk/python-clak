@@ -72,9 +72,10 @@ available on every command. Opt out per flag with `propagate=False`.
 
 All mixins are importable from `clak` (and from `clak.comp`).
 
-!!! note "Hand maintained"
-    These tables are maintained by hand. When a mixin gains or loses a flag
-    or a `Meta` setting, update them. The source of truth is `clak/comp/`.
+!!! tip "Generated reference"
+    The [components reference](../references/comp/index.md) is generated from
+    the code (flags, `Meta` settings, hooks and `--help` per mixin). The tables
+    below only add the context each mixin publishes; they are maintained by hand.
 
 ### Feature mixins
 

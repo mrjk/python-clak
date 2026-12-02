@@ -43,6 +43,7 @@ tasks:
     desc: Prepare documentation assets
     cmds:
       - task: gen_class_graph
+      - task: gen_mixin_docs
       - task: gen_adr_toc
       - task: copy_logo
 
@@ -62,6 +63,16 @@ tasks:
         else
           echo "Skip adr toc update"
         fi
+
+  gen_mixin_docs:
+    desc: generate the mixin reference (content/references/comp)
+    sources:
+      - "../{{.PKG_DIR}}/comp/*.py"
+      - scripts/gen_mixin_docs.py
+    generates:
+      - content/references/comp/*.md
+    cmds:
+      - "{{.PY}} python scripts/gen_mixin_docs.py"
 
   gen_class_graph:
     desc: generate package class diagrams (graphs run in parallel)
