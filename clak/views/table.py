@@ -3,38 +3,15 @@
 from __future__ import annotations
 
 from clak.views.base import DEFAULT_FORMAT, ClakView
-from clak.views.dataset import DEFAULT_COLUMN_SCAN, Dataset, Kind, ViewDataError
-from clak.views.formatters import render_payload
+from clak.views.dataset import DEFAULT_COLUMN_SCAN, Kind, ViewDataError
+from clak.views.formatters import (
+    _DumpFormatter,
+    export_payload,
+    get_formatter,
+    render_payload,
+)
+from clak.views.serialize import dump
 from clak.views.settings import ListSettings, ShowSettings, TableSettings
-
-
-def _project_item_columns(item, columns):
-    """Keep original values while projecting selected columns on one row."""
-    try:
-        dataset = Dataset.from_payload(item, "one")
-    except ViewDataError:
-        return item  # not tabular (scalar): nothing to project
-    return dataset.select(
-        columns, strict_names=dataset.row_type != "sequence"
-    ).to_payload()
-
-
-def _list_dataset(payload, column_scan):
-    """Dataset of a list payload, or None when it is not tabular (legacy passthrough)."""
-    try:
-        dataset = Dataset.from_payload(payload, "list", column_scan)
-    except ViewDataError:
-        return None
-    return None if dataset.row_type == "scalar" else dataset
-
-
-def _project_list_columns(payload, columns, column_scan=DEFAULT_COLUMN_SCAN):
-    """Project columns onto list/dict payloads without table display adapts."""
-    dataset = _list_dataset(payload, column_scan)
-    if columns is None or dataset is None or not dataset.rows:
-        return payload
-    strict = dataset.row_type != "mapping"
-    return dataset.select(columns, strict_names=strict).to_payload()
 
 
 class TableView(ClakView):
@@ -43,6 +20,7 @@ class TableView(ClakView):
     settings_class = TableSettings
     kind: Kind = "list"  # "list" or "one"; set by Show/List
     tabular = True
+    api_formats = ClakView.api_formats | {"yaml", "csv"}
     # Forwarded to every table section / to the primary section only.
     section_all_keys = frozenset({"yaml_cells"})
     section_primary_keys = frozenset(
@@ -68,12 +46,10 @@ class TableView(ClakView):
         return child
 
     def section_export(self, settings, *, primary):
-        columns = settings.get("columns") if primary else None
-        if columns is None:
-            return self.payload
-        if self.kind == "list":
-            return _project_list_columns(self.payload, columns, self.column_scan)
-        return _project_item_columns(self.payload, columns)
+        try:
+            return super().section_export(settings, primary=primary)
+        except ViewDataError:
+            return self.payload  # not tabular: exported as-is
 
     def section_csv(self, settings, *, primary):
         child = self.section_settings(settings, primary=primary, fmt="csv")
@@ -81,7 +57,15 @@ class TableView(ClakView):
 
     def to_text(self, payload, settings):
         fmt = settings.pop("format", None) or DEFAULT_FORMAT
+        formatter = get_formatter(fmt)
+        if isinstance(formatter, _DumpFormatter):
+            # json / yaml export what ``to_data`` returns (subclasses included)
+            return dump(self.to_data(payload, settings), formatter.name)
         return render_payload(payload, self.kind, fmt, settings, self.column_scan)
+
+    def to_data(self, payload, settings):
+        """Rows (or the record) keeping ``columns``, sorted like the table."""
+        return export_payload(payload, self.kind, settings, self.column_scan)
 
 
 class ShowView(TableView):

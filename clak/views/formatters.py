@@ -118,15 +118,55 @@ def render_payload(
         dataset = Dataset.from_payload(payload, kind, column_scan)
     except ViewDataError as err:
         rendered = formatter.emit_raw(payload, kind, settings, err)  # may raise
-        warnings.warn(
-            f"{type(payload).__name__} payload is not tabular ({err}); the lenient "
-            "legacy rendering is deprecated, return a list/dict of rows, "
-            "a Dataset or (columns, rows)",
-            DeprecationWarning,
-            stacklevel=3,
-        )
+        _warn_legacy_payload(payload, err, stacklevel=4)
         return rendered
     return formatter.emit(dataset, settings)
+
+
+def _warn_legacy_payload(payload, err, stacklevel: int) -> None:
+    warnings.warn(
+        f"{type(payload).__name__} payload is not tabular ({err}); the lenient "
+        "legacy rendering is deprecated, return a list/dict of rows, "
+        "a Dataset or (columns, rows)",
+        DeprecationWarning,
+        stacklevel=stacklevel,
+    )
+
+
+def export_dataset(data: Dataset, settings: Mapping):
+    """Plain data of *data*: original values, projected then sorted like the table."""
+    columns = settings.get("columns")
+    sort_columns = settings.get("sort_columns")
+    mode = settings.get("sort_mode")
+    if data.kind == "one":
+        data = data.select(columns, strict_names=data.row_type == "sequence")
+        return data.sort_fields(sort_columns, mode).to_payload()
+    if data.row_type == "scalar":  # no columns to project or sort
+        return data.to_payload()
+    if data.rows:
+        data = data.select(columns, strict_names=data.row_type != "mapping")
+    return data.sort(sort_columns, mode).to_payload()
+
+
+def export_payload(
+    payload,
+    kind: Kind,
+    settings: Mapping,
+    column_scan: str = DEFAULT_COLUMN_SCAN,
+):
+    """Plain data of a table payload (see :func:`export_dataset`).
+
+    A list that is not tabular is returned as-is (deprecated leniency);
+    any other invalid payload raises :class:`ViewDataError`.
+    """
+    try:
+        dataset = Dataset.from_payload(payload, kind, column_scan)
+    except ViewDataError as err:
+        if kind != "list":
+            raise
+        _warn_legacy_payload(payload, err, stacklevel=4)
+        return payload
+    return export_dataset(dataset, settings)
 
 
 # Built-in formatters
@@ -197,17 +237,7 @@ class _DumpFormatter(Formatter):
     """json / yaml: original values, projected then sorted like the table."""
 
     def emit(self, data, settings):
-        columns = settings.get("columns")
-        sort_columns = settings.get("sort_columns")
-        mode = settings.get("sort_mode")
-        if data.kind == "one":
-            data = data.select(columns, strict_names=data.row_type == "sequence")
-            return dump(data.sort_fields(sort_columns, mode).to_payload(), self.name)
-        if data.row_type == "scalar":  # no columns to project or sort
-            return dump(data.to_payload(), self.name)
-        if data.rows:
-            data = data.select(columns, strict_names=data.row_type != "mapping")
-        return dump(data.sort(sort_columns, mode).to_payload(), self.name)
+        return dump(export_dataset(data, settings), self.name)
 
     def emit_raw(self, payload, kind, settings, error):
         if kind == "list":  # legacy: list of scalars is dumped as-is

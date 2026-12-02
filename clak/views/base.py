@@ -111,6 +111,28 @@ class ClakView:
         """Build the output text (*settings* is a fresh dict, safe to pop)."""
         raise NotImplementedError(f"{type(self).__name__} must implement to_text()")
 
+    # Data output
+    # ==============================
+    # ``to_text`` renders for people, ``to_data`` exports for machines: the
+    # CLI's json/yaml dumps, composite envelopes and the HTTP API use it.
+
+    # Response formats the HTTP API may answer with this view (see
+    # ``clak.comp.api``): ``json`` / ``yaml`` dump ``to_data``, ``view`` is
+    # ``to_text``, ``csv`` and ``raw`` are the matching ``format`` setting.
+    api_formats = frozenset({"json", "view"})
+
+    def to_data(self, payload, settings: dict):
+        """Plain JSON-able data for *payload* (default: the payload unchanged)."""
+        return payload
+
+    def to_data_view(self, *args, **settings):
+        """Data output of ``args[0]`` (default: the constructor payload).
+
+        The data counterpart of :meth:`to_string`: same settings layering.
+        """
+        payload = args[0] if args else self.payload
+        return self.to_data(payload, self.effective_settings(**settings))
+
     # CompositeView protocol
     # ==============================
     # A view tells a CompositeView what it is and which settings it takes, so
@@ -133,7 +155,7 @@ class ClakView:
 
     def section_export(self, settings, *, primary: bool):
         """Data of this section in a structured (envelope) export."""
-        return self.payload
+        return self.to_data_view(**self.section_settings(settings, primary=primary))
 
     def section_csv(self, settings, *, primary: bool) -> str:
         """Text of this section in a csv envelope."""

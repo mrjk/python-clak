@@ -127,18 +127,36 @@ class CompositeView(ClakView):
         super().__init__(payload=sections, **kwargs)
         self.primary_name = primary
 
+    @staticmethod
+    def _pop_scope(settings) -> str:
+        scope = settings.pop("format_scope", None) or DEFAULT_FORMAT_SCOPE
+        if not isinstance(scope, str) or scope.lower() not in FORMAT_SCOPES:
+            raise ValueError(
+                f"format_scope must be one of {sorted(FORMAT_SCOPES)}, got {scope!r}"
+            )
+        return scope.lower()
+
+    def to_data(self, payload, settings):
+        """Primary section's data; ``format_scope="all"``: the sections envelope."""
+        sections = normalize_sections(payload)
+        if not sections:
+            return None
+        settings = dict(settings)
+        settings.pop("format", None)
+        scope = self._pop_scope(settings)
+        primary_name, primary_view, _ = self._resolve_primary(sections)
+        if scope == "first":
+            child_kw = primary_view.section_settings(settings, primary=True)
+            return primary_view.to_data_view(**child_kw)
+        return self._envelope(sections, settings, primary_name)
+
     def to_text(self, payload, settings):
         sections = normalize_sections(payload)
         if not sections:
             return ""
 
         fmt = settings.pop("format", None) or "view"
-        scope = settings.pop("format_scope", None) or DEFAULT_FORMAT_SCOPE
-        if not isinstance(scope, str) or scope.lower() not in FORMAT_SCOPES:
-            raise ValueError(
-                f"format_scope must be one of {sorted(FORMAT_SCOPES)}, got {scope!r}"
-            )
-        scope = scope.lower()
+        scope = self._pop_scope(settings)
 
         primary_name, primary_view, _ = self._resolve_primary(sections)
 
@@ -256,6 +274,9 @@ class CompositeView(ClakView):
         if fmt == "csv":
             return self._render_envelope_csv(sections, settings, primary_name)
 
+        return dump(self._envelope(sections, settings, primary_name), fmt)
+
+    def _envelope(self, sections, settings, primary_name) -> dict:
         envelope = {"sections": []}
         for name, view, meta in sections:
             entry = {
@@ -267,8 +288,7 @@ class CompositeView(ClakView):
                 {key: meta[key] for key in ("title", "description") if key in meta}
             )
             envelope["sections"].append(entry)
-
-        return dump(envelope, fmt)
+        return envelope
 
     def _render_envelope_csv(self, sections, settings, primary_name):
         blocks = []
