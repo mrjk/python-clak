@@ -117,6 +117,15 @@ class Dispatcher:
         # Pipe breaks during print hit clean_terminate
         data = self.cli_execute(args=args, settings=settings)
 
+        # A ClakView result or Meta.cli_view needs clak.views.base, so with
+        # the module not loaded and no cli_view set, nothing can render: skip
+        # the import (about 20 ms of prettytable/formatters on a plain command).
+        if (
+            "clak.views.base" not in sys.modules
+            and cli_leaf.query_cfg_parents("cli_view", default=None) is None
+        ):
+            return data
+
         # Imported here: core does not depend on views at import time.
         from clak.views.base import render_result
 

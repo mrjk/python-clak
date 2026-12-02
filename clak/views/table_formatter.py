@@ -184,21 +184,39 @@ def _pin_column_widths(field_names, natural_widths, widths, wrap_fields):
     return min_width, max_width
 
 
+def _measure_natural_widths(table):
+    """Natural column widths, without stringifying every row (one pass)."""
+    options = table._get_options({})
+    table._compute_widths(table._format_rows(table._get_rows(options)), options)
+    return list(table._widths)
+
+
+def _border_width(table):
+    """Visible width of the table border, from a one-row render.
+
+    Only valid once every column width is pinned (min/max), so the single
+    row cannot change the layout.
+    """
+    first_line = table.get_string(start=0, end=1).partition("\n")[0]
+    return len(strip_ansi(first_line))
+
+
 def _apply_column_wrap(table, mode, term_width, wrap_fields, wrap_min):
     """Fit table by shrinking wrap columns in order, then dumping leftover."""
     if not table.field_names or not wrap_fields:
         return
 
-    measured = table.get_string()
-    natural_widths = list(table._widths)
+    natural_widths = _measure_natural_widths(table)
     if not natural_widths:
         return
 
-    plain = strip_ansi(measured)
-    border_line = plain.splitlines()[0] if plain else ""
-    natural_border = len(border_line)
+    # A one-row render, pinned to the natural widths, has the full border.
+    original_min_width = table._min_width
+    table._min_width = dict(zip(table.field_names, natural_widths))
+    natural_border = _border_width(table)
 
     if mode == "fit" and natural_border <= term_width:
+        table._min_width = original_min_width
         return
 
     widths = dict(zip(table.field_names, natural_widths))
@@ -227,9 +245,7 @@ def _apply_column_wrap(table, mode, term_width, wrap_fields, wrap_min):
     if mode != "terminal":
         return
 
-    rendered = strip_ansi(table.get_string())
-    border_line = rendered.splitlines()[0] if rendered else ""
-    delta = term_width - len(border_line)
+    delta = term_width - _border_width(table)
     if delta <= 0:
         return
     first = wrap_fields[0]

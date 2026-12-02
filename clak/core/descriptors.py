@@ -299,12 +299,13 @@ class Argument(ArgParseItem):
         advanced = kwargs.pop("help_level", "main") == "advanced"
 
         # Create argument
-        logger.debug(
-            "Create new argument %s.%s: %s",
-            config.get_fname(attr="key"),
-            key,
-            self.kwargs,
-        )
+        if logger.isEnabledFor(logging.DEBUG):
+            logger.debug(
+                "Create new argument %s.%s: %s",
+                config.get_fname(attr="key"),
+                key,
+                self.kwargs,
+            )
 
         target = _parser_add_target(parser, help_group_title, exclusive_key)
         action = target.add_argument(*args, **_kwargs_for_add_argument(kwargs, parser))
@@ -417,11 +418,12 @@ class SubParser(ArgParseItem):
                 f"Command name '{key}' contains spaces. Command names must not contain spaces."
             )
 
-        logger.debug(
-            "Create new subparser %s.%s",
-            config.get_fname(attr="key"),
-            key,
-        )
+        if logger.isEnabledFor(logging.DEBUG):
+            logger.debug(
+                "Create new subparser %s.%s",
+                config.get_fname(attr="key"),
+                key,
+            )
 
         # Fetch help from class
         parser_help = self.kwargs.get(

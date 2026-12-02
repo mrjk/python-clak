@@ -65,6 +65,18 @@ PROPAGATE_OPTIONS_GROUP_DEFAULT = "parent options"
 # being walked) so a subcommand's ``Meta`` wins.
 CLI_HOOK_PREFIX = "cli_hook__"
 
+_HOOK_NAMES: dict[type, tuple[str, ...]] = {}
+
+
+def _hook_names(cls: type) -> tuple[str, ...]:
+    """Sorted ``cli_hook__*`` attribute names of *cls*, computed once per class."""
+    names = _HOOK_NAMES.get(cls)
+    if names is None:
+        names = _HOOK_NAMES[cls] = tuple(
+            name for name in dir(cls) if name.startswith(CLI_HOOK_PREFIX)
+        )
+    return names
+
 
 class ParserNode(Node):
     """An extensible argument parser that can be inherited to create custom CLIs.
@@ -723,9 +735,7 @@ class ParserNode(Node):
     def _collect_cli_hooks(self) -> dict:
         """Bound ``cli_hook__*`` methods on this instance (once at build)."""
         hooks = {}
-        for name in dir(self):
-            if not name.startswith(CLI_HOOK_PREFIX):
-                continue
+        for name in _hook_names(type(self)):
             fn = getattr(self, name, None)
             if callable(fn):
                 hooks[name] = fn
