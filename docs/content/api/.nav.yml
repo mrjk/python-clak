@@ -2,7 +2,7 @@
 title: API
 nav:
 
-  - Core:
+  - Module:
       - Clak: module.md
       - Parser: parser.md
       - Nodes: nodes.md
