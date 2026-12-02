@@ -12,6 +12,10 @@ The logging system can be configured through Meta settings in parser classes:
 - log_prefix: Sets the base name for loggers (typically __name__)
 - log_suffix: Controls the right part of logger names
 - log_default_level: Sets the default logging level
+- log_levels: Cumulative ``-v`` tiers as ``LEVEL|logger`` entries; logger names
+  may use the ``{package}`` field (e.g. ``"INFO|{package}"``)
+- log_package: Value of ``{package}``. Default: first segment of ``log_prefix``,
+  else of the parser module
 
 Notes:
 - Set ``log_prefix`` (typically ``__name__``) so ``self.logger`` uses your app namespace.
@@ -122,11 +126,12 @@ LOG_FORMATTERS = {
 }
 
 DEFAULT_LOG_LEVEL = logging.WARNING
+# Logger names accept ``str.format`` fields (``{package}``).
 DEFAULT_LOG_LEVELS = [
-    ["INFO|clak"],
-    ["DEBUG|clak"],
-    ["INFO|"],
-    ["DEBUG|"],
+    ["WARNING|{package}"],  # no -v
+    ["INFO|{package}"],  # -v
+    ["DEBUG|{package}", "DEBUG|clak"],  # -vv
+    ["DEBUG|"],  # -vvv (root)
 ]
 
 
@@ -214,6 +219,17 @@ def configure_logging(
     logging.config.dictConfig(logging_config)
 
 
+def _format_logger_name(name, fields):
+    """Expand ``{package}``-style fields of a logger name."""
+    try:
+        return name.format_map(fields)
+    except (KeyError, IndexError, ValueError) as err:
+        valid = ", ".join(f"{{{key}}}" for key in fields)
+        raise ValueError(
+            f"Invalid logger name {name!r} ({err!r}), valid fields: {valid}"
+        ) from err
+
+
 def _log_colors_env(node) -> str:
     """Env var name(s) read for ``--log-colors``, for help text.
 
@@ -287,6 +303,13 @@ class LoggingOptMixin(MixinBase):
         help="List of log levels to use, usually INFO and DEBUG",
     )
 
+    meta__config__log_package = MetaSetting(
+        help=(
+            "Value of the {package} field in log_levels/log_silent. "
+            "Default: first segment of log_prefix, else of the parser module."
+        ),
+    )
+
     meta__config__log_silent = MetaSetting(
         help="List of loggers to silent, usually too verbose loggers",
     )
@@ -325,12 +348,24 @@ class LoggingOptMixin(MixinBase):
             raise ValueError(f"Unknown log level '{value}', choose one of: {choices}")
         return level
 
-    def assemble_user_config(self, configs):
+    @staticmethod
+    def _log_package(instance):
+        "Package name for ``{package}``: Meta.log_package, log_prefix, module."
+        package = instance.query_cfg_parents("log_package", default=None)
+        if package is None:
+            package = instance.query_cfg_parents("log_prefix", default=None)
+        if package is None:
+            package = instance.__class__.__module__
+        return str(package).split(".", maxsplit=1)[0]
+
+    def assemble_user_config(self, configs, package=""):
         """Build cumulative verbosity tiers from ``Meta.log_levels``.
 
         Explicit entries use ``LEVEL|logger``. Legacy configurations containing
         only logger names are expanded to INFO and DEBUG tiers for each group.
+        Logger names may use the ``{package}`` field.
         """
+        fields = {"package": package}
         if not isinstance(configs, list) or not configs:
             raise ValueError("log_levels must be a non-empty list of lists")
         if not all(isinstance(tier, list) for tier in configs):
@@ -360,7 +395,7 @@ class LoggingOptMixin(MixinBase):
                     level = (logging.INFO, logging.DEBUG)[idx % 2]
                 final.append(
                     SimpleNamespace(
-                        logger_name=logger_name,
+                        logger_name=_format_logger_name(logger_name, fields),
                         level=level,
                     )
                 )
@@ -417,7 +452,11 @@ class LoggingOptMixin(MixinBase):
         ):
             raise TypeError("log_silent must be a list of logger names")
 
-        user_config = self.assemble_user_config(log_levels or DEFAULT_LOG_LEVELS)
+        package = self._log_package(instance)
+        log_silent = [_format_logger_name(n, {"package": package}) for n in log_silent]
+        user_config = self.assemble_user_config(
+            log_levels or DEFAULT_LOG_LEVELS, package=package
+        )
         log_config = self.select_user_config(user_config, req=log_verbosity)
 
         logger_config = {
