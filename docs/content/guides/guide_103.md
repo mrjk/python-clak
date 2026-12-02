@@ -25,7 +25,7 @@ Env-var → option mapping is on the [roadmap](../about/roadmap.md).
 
 Define arguments on the class with `Argument` — same kwargs as
 `argparse.ArgumentParser.add_argument()`. See the
-[Parser API](../references/api/parser.md).
+[Parser API](../api/parser.md).
 
 ```python
 class MyCmd(Parser):

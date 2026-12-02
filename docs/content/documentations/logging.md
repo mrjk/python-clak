@@ -185,69 +185,69 @@ Advanced: register your own with `clak.log_levels.add_logging_level` /
 
 === "Existing project logging"
 
-    Keep your existing `logging` configuration. Omit `LoggingOptMixin` so Clak
-    does not install handlers or call `dictConfig`.
+Keep your existing `logging` configuration. Omit `LoggingOptMixin` so Clak
+does not install handlers or call `dictConfig`.
 
-    ```python
-    import logging
-    from clak import Parser  # no LoggingOptMixin
+```python
+import logging
+from clak import Parser  # no LoggingOptMixin
 
-    logging.basicConfig(level=logging.INFO)  # or your existing setup
-    logger = logging.getLogger(__name__)
+logging.basicConfig(level=logging.INFO)  # or your existing setup
+logger = logging.getLogger(__name__)
 
-    class App(Parser):
-        def cli_run(self, **_):
-            logger.info("app logging stays as configured")
-    ```
+class App(Parser):
+    def cli_run(self, **_):
+        logger.info("app logging stays as configured")
+```
 
 === "App + dependency quieting"
 
-    ```python
-    class App(LoggingOptMixin, Parser):
-        class Meta:
-            log_prefix = "myapp"
-            log_levels = [
-                ["INFO|myapp"],
-                ["DEBUG|myapp"],
-                ["DEBUG|myapp", "INFO|"],
-            ]
-            log_silent = ["urllib3", "requests"]
-    ```
+```python
+class App(LoggingOptMixin, Parser):
+    class Meta:
+        log_prefix = "myapp"
+        log_levels = [
+            ["INFO|myapp"],
+            ["DEBUG|myapp"],
+            ["DEBUG|myapp", "INFO|"],
+        ]
+        log_silent = ["urllib3", "requests"]
+```
 
 === "Module logger vs self.logger"
 
-    ```python
-    import logging
-    from clak import LoggingOptMixin, Parser
+```python
+import logging
+from clak import LoggingOptMixin, Parser
 
-    logger = logging.getLogger(__name__)
+logger = logging.getLogger(__name__)
 
-    class App(LoggingOptMixin, Parser):
-        class Meta:
-            log_prefix = __name__
+class App(LoggingOptMixin, Parser):
+    class Meta:
+        log_prefix = __name__
 
-        def cli_run(self, **_):
-            logger.info("usual module logger")
-            self.logger.info("parser-bound logger (%s)", self.logger.name)
-    ```
+    def cli_run(self, **_):
+        logger.info("usual module logger")
+        self.logger.info("parser-bound logger (%s)", self.logger.name)
+```
 
 === "Nested command loggers"
 
-    ```python
-    class Child(Parser):
-        def cli_run(self, **_):
-            self.logger.info("runs under the parent LoggingOptMixin config")
+```python
+class Child(Parser):
+    def cli_run(self, **_):
+        self.logger.info("runs under the parent LoggingOptMixin config")
 
-    class App(LoggingOptMixin, Parser):
-        class Meta:
-            log_prefix = "myapp"
-            log_suffix = "==NESTED=="
-            log_levels = [["INFO|myapp"], ["DEBUG|myapp"]]
+class App(LoggingOptMixin, Parser):
+    class Meta:
+        log_prefix = "myapp"
+        log_suffix = "==NESTED=="
+        log_levels = [["INFO|myapp"], ["DEBUG|myapp"]]
 
-        child = Command(Child)
-    ```
+    child = Command(Child)
+```
 
 ## See also
 
-- API reference: [Logging component](../references/api/plugin_logging.md)
+- API reference: [Logging component](../api/plugin_logging.md)
 - Tracebacks on errors: [Error handling](exceptions.md) (`--trace`, `CLAK_DEBUG`)

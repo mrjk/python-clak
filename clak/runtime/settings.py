@@ -8,14 +8,48 @@ from dataclasses import dataclass
 from typing import Any, ClassVar
 
 from clak._optional import available, install_hint, optional
-from clak.common import UNSET, env_bool, resolve_bool_option
+from clak.common import UNSET, resolve_bool_option
 from clak.exception import ClakUserError
+from clak.runtime.envvars import declare, lookup
+from clak.runtime.envvars import get as env_get
 from clak.runtime.log_levels import CLAK_CUSTOM_LEVEL_STYLES, register_clak_log_levels
 
 COLOR_BACKENDS = frozenset({"none", "rich", "auto"})
 CLAK_COLOR_BACKEND_ENV = "CLAK_COLOR_BACKEND"
 CLAK_LOG_COLORS_ENV = "CLAK_LOG_COLORS"
 DEFAULT_COLOR_BACKEND = "auto"
+
+ENV_DEBUG = declare(
+    "DEBUG",
+    "bool",
+    default=False,
+    owner="core",
+    help="Enable DEBUG logging and tracebacks.",
+)
+ENV_COLORS = declare(
+    "COLORS", "bool", default=True, owner="core", help="Global color kill switch."
+)
+ENV_COLOR_BACKEND = declare(
+    "COLOR_BACKEND",
+    "str",
+    default=DEFAULT_COLOR_BACKEND,
+    owner="core",
+    help="Color backend: none, rich or auto.",
+)
+ENV_LOG_COLORS = declare(
+    "LOG_COLORS",
+    "bool",
+    default=None,
+    owner="logging",
+    help="Default for --log-colors.",
+)
+ENV_NO_COLOR = declare(
+    "NO_COLOR",
+    "str",
+    prefixed=False,
+    owner="core",
+    help="Disable colors when non-empty (no-color.org).",
+)
 
 LOG_STYLES = {
     "debug": {"color": "magenta"},
@@ -32,7 +66,7 @@ UNSET = UNSET
 _DEBUG_LOGGING_APPLIED = False
 
 
-def _normalize_color_backend(raw) -> str:
+def _normalize_color_backend(raw, source="CLAK_COLOR_BACKEND") -> str:
     """Return ``none`` / ``rich`` / ``auto``; empty means auto."""
     if raw is None:
         return DEFAULT_COLOR_BACKEND
@@ -43,7 +77,7 @@ def _normalize_color_backend(raw) -> str:
         return DEFAULT_COLOR_BACKEND
     if key not in COLOR_BACKENDS:
         raise ValueError(
-            f"CLAK_COLOR_BACKEND must be one of {sorted(COLOR_BACKENDS)}, got {raw!r}"
+            f"{source} must be one of {sorted(COLOR_BACKENDS)}, got {raw!r}"
         )
     return key
 
@@ -55,7 +89,10 @@ def resolve_color_backend(value=None) -> str:
     """
     if value is not None:
         return _normalize_color_backend(value)
-    return _normalize_color_backend(os.environ.get(CLAK_COLOR_BACKEND_ENV))
+    found = lookup(ENV_COLOR_BACKEND)
+    if found is None:
+        return DEFAULT_COLOR_BACKEND
+    return _normalize_color_backend(found[1], found[0])
 
 
 def _rich_importable() -> bool:
@@ -102,13 +139,13 @@ class ClakSettings:
     _current: ClassVar["ClakSettings | None"] = None
 
     @classmethod
-    def from_env(cls) -> "ClakSettings":
-        """Build settings from the current process environment."""
+    def from_env(cls, prefixes=None, env=None) -> "ClakSettings":
+        """Build settings from the environment (default: process env/prefixes)."""
         return cls(
-            debug=env_bool("CLAK_DEBUG", False),
-            colors=env_bool("CLAK_COLORS", True),
+            debug=env_get(ENV_DEBUG, prefixes, env),
+            colors=env_get(ENV_COLORS, prefixes, env),
             color_backend=resolve_color_backend(),
-            log_colors=env_bool(CLAK_LOG_COLORS_ENV),
+            log_colors=env_get(ENV_LOG_COLORS, prefixes, env),
             styles=dict(LOG_STYLES),
             log_format=LOG_FORMAT,
         )

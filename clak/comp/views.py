@@ -182,6 +182,9 @@ _SYNTAX_THEME_SETTING = MetaSetting(
 class _ViewMixinBase(MixinBase):
     """Shared view-mixin plumbing: option registry, hook, settings collection."""
 
+    # Read by ``docs/scripts/gen_mixin_docs.py`` (inherited by every view mixin).
+    __doc_meta__ = {"category": "views"}
+
     # Options added by this class (not inherited); see ``_view_option_map``.
     _view_options: tuple[ViewOption, ...] = ()
     # When True, ``Meta.view_syntax_theme`` feeds the ``theme`` setting.

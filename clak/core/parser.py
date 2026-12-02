@@ -42,7 +42,12 @@ from clak.core.help_render import (
     topic_flag,
 )
 from clak.core.nodes import NOT_SET, Node
-from clak.runtime.settings import apply_debug_logging
+from clak.runtime.envvars import (
+    default_prefixes,
+    normalize_prefixes,
+    set_default_prefixes,
+)
+from clak.runtime.settings import ClakSettings, apply_debug_logging
 
 logger = logging.getLogger(__name__)
 
@@ -90,6 +95,12 @@ class ParserNode(Node):
     meta__cli_view = None  # ClakView instance or subclass (see Meta.cli_view)
 
     # Meta settings
+    meta__config__env_prefixes = MetaSetting(
+        help=(
+            "Env var prefixes, by priority (default: ('CLAK',)). "
+            "('MYAPP', 'CLAK') reads MYAPP_X then CLAK_X; ('MYAPP',) only MYAPP_X."
+        ),
+    )
     meta__config__name = MetaSetting(
         help="Name of the parser",
     )
@@ -221,10 +232,11 @@ class ParserNode(Node):
         """
         self.logger = logger
 
-        if parent is None:
-            apply_debug_logging()
-
         super().__init__(parent=parent)
+
+        if parent is None:
+            self._apply_env_prefixes()
+            apply_debug_logging()
 
         self.dispatcher = Dispatcher(self)
         self.help_args = []
@@ -466,6 +478,16 @@ class ParserNode(Node):
     def _skip_argument_names(self) -> frozenset[str]:
         """Names of class Argument attrs to omit (view mixins override)."""
         return frozenset()
+
+    def _apply_env_prefixes(self) -> None:
+        """Make ``Meta.env_prefixes`` the process-wide default (root node only)."""
+        wanted = normalize_prefixes(
+            self.query_cfg_parents("env_prefixes", default=None)
+        )
+        if wanted != default_prefixes():
+            set_default_prefixes(wanted)
+            # Settings cached under other prefixes are stale.
+            ClakSettings.set_current(None)
 
     def _prepare_argument(self, key: str, arg: Argument) -> Argument:
         """Hook to adjust an argument before attach (view mixins override)."""

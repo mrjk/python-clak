@@ -12,10 +12,10 @@ Use them when you need the feature — Clak’s core stays small without them.
 | Config | XDG paths + load `--conf-file` | [Config](../documentations/config.md) |
 | Completion | Emit shell completion scripts | [Completion](../documentations/completion.md) |
 
-API pages: [logging](../references/api/plugin_logging.md),
-[views](../references/api/plugin_views.md),
-[config](../references/api/plugin_config.md),
-[completion](../references/api/plugin_complete.md).
+API pages: [logging](../api/plugin_logging.md),
+[views](../api/plugin_views.md),
+[config](../api/plugin_config.md),
+[completion](../api/plugin_complete.md).
 
 
 ## Views

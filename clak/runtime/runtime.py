@@ -13,6 +13,7 @@ import shutil
 import sys
 from dataclasses import dataclass, field
 
+from clak.runtime.envvars import declare, lookup
 from clak.runtime.settings import colors_enabled, stream_isatty
 
 logger = logging.getLogger("clak.runtime")
@@ -43,8 +44,25 @@ COLOR_256 = "256"
 COLOR_TRUECOLOR = "truecolor"
 
 
-def _env_int(name: str) -> int | None:
-    raw = os.environ.get(name)
+ENV_NARROW_WIDTH = declare(
+    "NARROW_WIDTH",
+    "int",
+    owner="runtime",
+    help="Column count below which help is narrow.",
+)
+ENV_PAGER = declare("PAGER", "str", owner="runtime", help="Pager command.")
+ENV_COLUMNS = declare(
+    "COLUMNS", "int", owner="runtime", help="Terminal width override."
+)
+ENV_LINES = declare("LINES", "int", owner="runtime", help="Terminal height override.")
+ENV_STD_PAGER = declare(
+    "PAGER", "str", owner="runtime", prefixed=False, help="Pager fallback."
+)
+
+
+def _env_int(var) -> int | None:
+    found = lookup(var)
+    raw = found[1] if found else None
     if raw is None or raw == "":
         return None
     try:
@@ -57,7 +75,7 @@ def _env_int(name: str) -> int | None:
 def _resolve_narrow_width(narrow_width: int | None = None) -> int:
     if narrow_width is not None:
         return int(narrow_width)
-    env = _env_int("CLAK_NARROW_WIDTH")
+    env = _env_int(ENV_NARROW_WIDTH)
     if env is not None:
         return env
     return DEFAULT_NARROW_WIDTH
@@ -201,18 +219,18 @@ def _hyperlinks_support(
 
 
 def _resolve_pager() -> str | None:
-    for name in ("CLAK_PAGER", "PAGER"):
-        value = os.environ.get(name)
-        if value:
-            return value
+    for var in (ENV_PAGER, ENV_STD_PAGER):
+        found = lookup(var)
+        if found and found[1]:
+            return found[1]
     return None
 
 
 def terminal_size() -> tuple[int, int]:
     """Terminal ``(columns, lines)``: CLAK_COLUMNS/LINES, COLUMNS/LINES, tty, 80x24."""
     size = shutil.get_terminal_size(fallback=(DEFAULT_TERM_WIDTH, DEFAULT_TERM_HEIGHT))
-    width = _env_int("CLAK_COLUMNS") or int(size.columns)
-    height = _env_int("CLAK_LINES") or int(size.lines)
+    width = _env_int(ENV_COLUMNS) or int(size.columns)
+    height = _env_int(ENV_LINES) or int(size.lines)
     return width, height
 
 

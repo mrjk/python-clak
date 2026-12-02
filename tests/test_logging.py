@@ -57,6 +57,42 @@ def test_excess_verbosity_is_clamped(logging_mixin):
     assert selected.config["app"]["level"] == logging.INFO
 
 
+def test_package_field_is_expanded(logging_mixin):
+    tiers = logging_mixin.assemble_user_config(
+        [["INFO|{package}"], ["DEBUG|{package}", "DEBUG|clak"]], package="myapp"
+    )
+    assert tiers[0][0].logger_name == "myapp"
+    assert [e.logger_name for e in tiers[1]] == ["myapp", "clak"]
+
+
+def test_unknown_field_is_rejected(logging_mixin):
+    with pytest.raises(ValueError, match="valid fields"):
+        logging_mixin.assemble_user_config([["INFO|{pakage}"]], package="myapp")
+
+
+def test_default_tiers_start_at_warning_on_app(logging_mixin):
+    tiers = logging_mixin.assemble_user_config(
+        logging_plugin.DEFAULT_LOG_LEVELS, package="myapp"
+    )
+    selected = logging_mixin.select_user_config(tiers, req=0)
+    assert list(selected.config) == ["myapp"]
+    assert selected.config["myapp"]["level"] == logging.WARNING
+
+
+def test_log_package_resolution(logging_mixin):
+    class Node:
+        def __init__(self, **cfg):
+            self.cfg = cfg
+
+        def query_cfg_parents(self, key, default=None):
+            return self.cfg.get(key, default)
+
+    resolve = logging_mixin._log_package
+    assert resolve(Node(log_package="x", log_prefix="a.b")) == "x"
+    assert resolve(Node(log_prefix="a.b")) == "a"
+    assert resolve(Node()) == Node.__module__.split(".")[0]
+
+
 def test_logger_configuration_filters_to_stderr(capsys):
     configure_logging(
         loggers={"test.clak": {"level": logging.INFO}},

@@ -8,6 +8,7 @@ This module provides core component mixins for extending parser functionality:
 - XDGConfFileMixin: Adds --conf-file (XDG default) and config-file loading
 - XDGDataDirMixin / XDGCacheDirMixin / XDGLogDirMixin: Add one XDG path flag each
 - WorkDirMixin: Adds -W/--work-dir (changes the process working directory)
+- InspectMixin (ClakInspect): Adds --cli-inspect (env vars, mixins, tree, runtime)
 - LoggingOptMixin: Adds structured logging configuration
 - RuntimeOptMixin: Adds --interactive/--no-input/--yes runtime flags
 - ApiServerMixin / ApiEndpointMixin / ApiServeCmd: Serve commands over HTTP (extra: api)
@@ -37,6 +38,7 @@ if TYPE_CHECKING:
         XDGLogDirMixin,
     )
     from clak.comp.help import LongHelpMixin, RichHelpMixin
+    from clak.comp.inspect import ClakInspect, InspectMixin
     from clak.comp.logging import LoggingOptMixin
     from clak.comp.runtime import RuntimeOptMixin
     from clak.comp.ui import set_ui_settings, ui_policy, ui_session
@@ -66,6 +68,8 @@ _LAZY_EXPORTS = {
     "XDGLogDirMixin": "clak.comp.config",
     "LongHelpMixin": "clak.comp.help",
     "RichHelpMixin": "clak.comp.help",
+    "ClakInspect": "clak.comp.inspect",
+    "InspectMixin": "clak.comp.inspect",
     "LoggingOptMixin": "clak.comp.logging",
     "RuntimeOptMixin": "clak.comp.runtime",
     "set_ui_settings": "clak.comp.ui",

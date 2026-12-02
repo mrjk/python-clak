@@ -36,7 +36,10 @@ class AppMain(LoggingOptMixin, Parser):
     """Logging demo.
 
     ``Meta.log_levels`` lists cumulative ``-v`` tiers as ``LEVEL|logger``.
-    An empty logger name configures the root logger.
+    An empty logger name configures the root logger. Logger names may use
+    ``{package}`` (from ``Meta.log_package``, else ``log_prefix``, else the
+    parser module); without ``Meta.log_levels`` the defaults are
+    ``WARNING|{package}``, ``INFO|{package}``, ``DEBUG|{package}`` + ``DEBUG|clak``, ``DEBUG|``.
     """
 
     class Meta:

@@ -2,12 +2,18 @@
 
 from __future__ import annotations
 
-import os
-
+from clak.runtime.envvars import declare, lookup
 from clak.runtime.settings import color_backend_uses_rich
 
 DEFAULT_SYNTAX_THEME = "ansi_dark"
-CLAK_SYNTAX_THEME_ENV = "CLAK_SYNTAX_THEME"
+ENV_SYNTAX_THEME = declare(
+    "SYNTAX_THEME",
+    "str",
+    default=DEFAULT_SYNTAX_THEME,
+    owner="views",
+    help="Pygments/Rich Syntax theme.",
+)
+CLAK_SYNTAX_THEME_ENV = "CLAK_SYNTAX_THEME"  # legacy name, kept for importers
 
 _MARKDOWN_FG_STYLES = {
     "markdown.code": "bold cyan",
@@ -27,7 +33,8 @@ def resolve_syntax_theme(theme=None) -> str:
         stripped = theme.strip()
         if stripped:
             return stripped
-    env = os.environ.get(CLAK_SYNTAX_THEME_ENV)
+    found = lookup(ENV_SYNTAX_THEME)
+    env = found[1] if found else None
     if env is not None:
         stripped = env.strip()
         if stripped:

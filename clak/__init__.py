@@ -19,7 +19,7 @@ Canonical public API (import from ``clak``):
 Optional mixins (also from ``clak``): ApiServerMixin, ApiEndpointMixin, LoggingOptMixin, RuntimeOptMixin, RichHelpMixin, LongHelpMixin,
 Show/List/Pprint/Raw/Markdown/Rst/Data/CompositeViewMixin, completion,
 XDGConfFileMixin / XDGDataDirMixin / XDGCacheDirMixin / XDGLogDirMixin,
-WorkDirMixin.
+WorkDirMixin, InspectMixin (ClakInspect).
 
 Secondary entry points: ``clak.exception``, ``clak.views`` (view classes),
 ``clak.comp`` (mixins). Internal layout: ``clak.core``, ``clak.runtime``,
@@ -48,6 +48,7 @@ if TYPE_CHECKING:
         XDGLogDirMixin,
     )
     from clak.comp.help import LongHelpMixin, RichHelpMixin
+    from clak.comp.inspect import ClakInspect, InspectMixin
     from clak.comp.logging import LoggingOptMixin
     from clak.comp.runtime import RuntimeOptMixin
     from clak.comp.views import (
@@ -119,6 +120,8 @@ __all__ = [
     "ShowViewMixin",
     "SubParser",
     "WorkDirMixin",
+    "InspectMixin",
+    "ClakInspect",
     "XDGCacheDirMixin",
     "XDGConfFileMixin",
     "XDGDataDirMixin",

@@ -135,11 +135,12 @@ max-complexity = 12
 "clak/comp/api.py" = ["B008"]  # FastAPI Depends()/Body() idiom
 "tests/features/demo_features/*" = ["W291"]  # trailing space is part of snapshots
 # ARG002: overrides/hooks whose signature is fixed by a base class or protocol
-"clak/comp/{completion,config,runtime}.py" = ["ARG002"]  # cli_hook__*/cli_run
+"clak/comp/{completion,config,inspect,runtime}.py" = ["ARG002"]  # cli_hook__*/cli_run
 "clak/core/argp/actions.py" = ["ARG002"]  # argparse Action.__call__
 "clak/core/parser.py" = ["ARG002"]  # cli_run / _prepare_argument overrides
 "clak/views/{base,formatters}.py" = ["ARG002"]  # view/formatter overridable API
 # tests: fixtures/lambdas/hooks with fixed signatures, explicit `return None`
+"docs/scripts/*" = ["C901"]  # doc generators: linear but branchy rendering
 "tests/**" = ["E402", "B017", "B025", "ARG", "RET", "SIM117"]
 
 [tool.ty.environment]
