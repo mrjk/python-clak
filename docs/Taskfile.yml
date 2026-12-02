@@ -64,7 +64,7 @@ tasks:
         fi
 
   gen_class_graph:
-    desc: generate package class diagrams
+    desc: generate package class diagrams (graphs run in parallel)
     # Skipped when sources are unchanged and outputs exist (force: --force)
     sources:
       - "../{{.PKG_DIR}}/**/*.py"
@@ -72,9 +72,9 @@ tasks:
     generates:
       - content/images/*.svg
       - content/images/schema_*/*.svg
-    cmds:
-      - mkdir -p content/images
-      - "{{.PY}} pyreverse -my -A -o svg -p {{.PKG}} -d content/images/ ../{{.PKG_DIR}}/"
+    # deps run in parallel
+    deps:
+      - task: gen_class_graph_all
       - for:
           # Format: "<schema name>:<source paths, space separated>".
           # Point at real implementation modules, not compat re-export shims
@@ -84,18 +84,44 @@ tasks:
           - "argparse_:core/argp core/help_render.py"
           - "nodes:core/nodes.py"
           - "common:common.py"
-        cmd: |
-          item="{{.ITEM}}"
-          name=${item%%:*}
-          srcs=""
-          for s in ${item#*:}; do srcs="$srcs ../{{.PKG_DIR}}/$s"; done
-          mkdir -p content/images/schema_$name
-          {{.PY}} pyreverse -my -A -o svg \
-            -p {{.PKG}} \
-            -d content/images/schema_$name \
-            $srcs
-      - >
-        echo "Image generated in: content/images/"
+        task: gen_class_graph_schema
+        vars:
+          ITEM: "{{.ITEM}}"
+    cmds:
+      - 'echo "Image generated in: content/images/"'
+
+  # Deps run before the parent's up-to-date check, so each subtask carries its
+  # own sources/generates to be skipped when unchanged.
+  gen_class_graph_all:
+    internal: true
+    sources:
+      - "../{{.PKG_DIR}}/**/*.py"
+    generates:
+      - content/images/*.svg
+    cmds:
+      - mkdir -p content/images
+      - "{{.PY}} pyreverse -my -A -o svg -p {{.PKG}} -d content/images/ ../{{.PKG_DIR}}/"
+
+  gen_class_graph_schema:
+    internal: true
+    requires:
+      vars: [ITEM]
+    label: 'gen_class_graph_schema:{{.ITEM}}'
+    sources:
+      - "../{{.PKG_DIR}}/**/*.py"
+    generates:
+      - 'content/images/schema_{{splitList ":" .ITEM | first}}/*.svg'
+    cmds:
+      - |
+        item="{{.ITEM}}"
+        name=${item%%:*}
+        srcs=""
+        for s in ${item#*:}; do srcs="$srcs ../{{.PKG_DIR}}/$s"; done
+        mkdir -p content/images/schema_$name
+        {{.PY}} pyreverse -my -A -o svg \
+          -p {{.PKG}} \
+          -d content/images/schema_$name \
+          $srcs
 
   # Zensical
   # =============
