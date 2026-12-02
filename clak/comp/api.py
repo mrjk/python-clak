@@ -36,6 +36,7 @@ import logging
 import os
 import re
 import secrets
+import sys
 import threading
 from collections.abc import Iterator
 from dataclasses import dataclass, field
@@ -80,6 +81,8 @@ __all__ = [
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 8000
 DEFAULT_METHOD = "GET"
+DEFAULT_MAX_BODY = 1024 * 1024  # bytes, ``Meta.api_max_body``
+MAX_COUNT = 100  # highest value of a counter parameter (``-vvv``)
 
 METHODS = ("GET", "POST", "PUT", "PATCH", "DELETE")
 BODY_METHODS = frozenset({"POST", "PUT", "PATCH"})
@@ -235,13 +238,21 @@ class FastApiDriver(ApiDriver):
 
     def build(self, server, routes, auth, docs=True):  # noqa: C901 - closures
         fastapi = _optional.require("fastapi", "The API server")
+        import anyio
         from fastapi import Depends, HTTPException, Request, Response
         from fastapi.security import HTTPBasic, HTTPBasicCredentials
         from starlette.concurrency import run_in_threadpool
 
         security = HTTPBasic(auto_error=auth is not None)
+        max_body = server.api_max_body()
+        # Requests run one at a time (see ApiServerMixin._api_lock). Waiting
+        # here, not in a worker thread, keeps the thread pool free: a slow
+        # command does not stall auth checks or the docs.
+        request_lock = anyio.Lock()
 
-        def authenticate(credentials: HTTPBasicCredentials = Depends(security)):
+        async def authenticate(
+            credentials: HTTPBasicCredentials | None = Depends(security),
+        ):
             if auth is None:
                 return
             if not credentials or not auth.check(
@@ -253,22 +264,42 @@ class FastApiDriver(ApiDriver):
                     headers={"WWW-Authenticate": "Basic"},
                 )
 
+        guard = [Depends(authenticate)]
+        # FastAPI's own docs routes take no dependencies: with auth, serve
+        # them here instead so they are protected too.
+        native_docs = docs and auth is None
         app = fastapi.FastAPI(
             title=server.query_cfg_parents("app_name", default="clak"),
-            docs_url="/docs" if docs else None,
-            redoc_url="/redoc" if docs else None,
-            openapi_url="/openapi.json" if docs else None,
+            docs_url="/docs" if native_docs else None,
+            redoc_url="/redoc" if native_docs else None,
+            openapi_url="/openapi.json" if native_docs else None,
         )
+        if docs and auth is not None:
+            _add_protected_docs(app, guard)
 
         def serve(route, path_params, query_items, body, accept):
             params = server.api_decode(route, path_params, query_items, body)
             return server.api_call(route, params, accept=accept)
 
+        async def read_body(request: Request) -> bytes:
+            declared = request.headers.get("content-length")
+            if declared and declared.isdigit() and int(declared) > max_body:
+                raise HTTPException(status_code=413, detail="Request body too large")
+            chunks, size = [], 0
+            async for chunk in request.stream():  # chunked: no length header
+                size += len(chunk)
+                if size > max_body:
+                    raise HTTPException(
+                        status_code=413, detail="Request body too large"
+                    )
+                chunks.append(chunk)
+            return b"".join(chunks)
+
         def make_handler(route):
             async def handler(request: Request):
                 body = None
                 if route.method in BODY_METHODS:
-                    raw = await request.body()
+                    raw = await read_body(request)
                     if raw.strip():
                         try:
                             body = json.loads(raw)
@@ -277,14 +308,15 @@ class FastApiDriver(ApiDriver):
                                 status_code=422, detail="Invalid JSON body"
                             ) from err
                 try:
-                    res = await run_in_threadpool(
-                        serve,
-                        route,
-                        dict(request.path_params),
-                        list(request.query_params.multi_items()),
-                        body,
-                        request.headers.get("accept"),
-                    )
+                    async with request_lock:
+                        res = await run_in_threadpool(
+                            serve,
+                            route,
+                            dict(request.path_params),
+                            list(request.query_params.multi_items()),
+                            body,
+                            request.headers.get("accept"),
+                        )
                 except ApiError as err:
                     raise HTTPException(
                         status_code=err.status or 500, detail=err.message
@@ -304,7 +336,7 @@ class FastApiDriver(ApiDriver):
                 route.path,
                 make_handler(route),
                 methods=[route.method],
-                dependencies=[Depends(authenticate)],
+                dependencies=guard,
                 summary=route.summary,
                 description=route.description or "",
                 status_code=route.success_status,
@@ -318,20 +350,41 @@ class FastApiDriver(ApiDriver):
         config = uvicorn.Config(app, host=host, port=port)  # sets up logging
         log = logging.getLogger("uvicorn.error")
         base = f"http://{host}:{port}"
+        paths = set()
         for route in app.routes:
+            paths.add(route.path)
             if getattr(route, "methods", None) and route.path not in _DOC_PATHS:
                 methods = ",".join(sorted(route.methods))
                 log.info("Endpoint: %s %s%s", methods, base, route.path)
         for label, url in (
-            ("Swagger UI", app.docs_url),
-            ("ReDoc", app.redoc_url),
-            ("OpenAPI spec", app.openapi_url),
+            ("Swagger UI", "/docs"),
+            ("ReDoc", "/redoc"),
+            ("OpenAPI spec", "/openapi.json"),
         ):
-            if url:
+            if url in paths:
                 log.info("%s: %s%s", label, base, url)
-        if not app.openapi_url:
+        if "/openapi.json" not in paths:
             log.info("API docs are disabled")
         uvicorn.Server(config).run()
+
+
+def _add_protected_docs(app, dependencies) -> None:
+    """Swagger UI, ReDoc and the OpenAPI spec behind *dependencies* (auth)."""
+    from fastapi.openapi.docs import get_redoc_html, get_swagger_ui_html
+
+    title = app.title
+
+    @app.get("/openapi.json", include_in_schema=False, dependencies=dependencies)
+    async def openapi_spec():
+        return app.openapi()
+
+    @app.get("/docs", include_in_schema=False, dependencies=dependencies)
+    async def swagger_ui():
+        return get_swagger_ui_html(openapi_url="/openapi.json", title=title)
+
+    @app.get("/redoc", include_in_schema=False, dependencies=dependencies)
+    async def redoc():
+        return get_redoc_html(openapi_url="/openapi.json", title=title)
 
 
 API_DRIVERS: dict[str, type] = {"fastapi": FastApiDriver}
@@ -609,7 +662,8 @@ def _route_sort_key(route: ApiRoute):
             rank = 1
         else:
             rank = 0
-        key.append((rank, segment))
+        # Placeholder names do not matter for matching: compare literals only.
+        key.append((rank, segment if rank == 0 else ""))
     return (key, METHODS.index(route.method))
 
 
@@ -756,10 +810,15 @@ def _query_value(param: ApiParam, values: list[str]):
             count = int(value)
         except ValueError:
             raise _bad(f"Parameter {param.dest!r} must be an integer") from None
-        if count < 0:
-            raise _bad(f"Parameter {param.dest!r} must not be negative")
-        return count
+        return _check_count(param, count)
     return value
+
+
+def _check_count(param: ApiParam, count: int) -> int:
+    """*count* when it is in ``0..MAX_COUNT`` (each unit is one argv token)."""
+    if not 0 <= count <= MAX_COUNT:
+        raise _bad(f"Parameter {param.dest!r} must be between 0 and {MAX_COUNT}")
+    return count
 
 
 _SCALARS = (str, int, float, bool)
@@ -773,9 +832,9 @@ def _body_value(param: ApiParam, value):
             raise _bad(f"Parameter {param.dest!r} must be true or false")
         return value
     if param.kind == "count":
-        if isinstance(value, bool) or not isinstance(value, int) or value < 0:
-            raise _bad(f"Parameter {param.dest!r} must be a non-negative integer")
-        return value
+        if isinstance(value, bool) or not isinstance(value, int):
+            raise _bad(f"Parameter {param.dest!r} must be an integer")
+        return _check_count(param, value)
     if param.kind == "list":
         values = value if isinstance(value, list) else [value]
         if not all(isinstance(v, _SCALARS) for v in values):
@@ -784,6 +843,26 @@ def _body_value(param: ApiParam, value):
     if not isinstance(value, _SCALARS):
         raise _bad(f"Parameter {param.dest!r} takes a single value")
     return value
+
+
+_VARIABLE_NARGS = ("?", "*", "+", argparse.REMAINDER)
+
+
+def _check_positional_gaps(route: ApiRoute, params: dict) -> None:
+    """422 when a missing positional would shift values into the wrong one.
+
+    Positionals are passed by position: with ``a`` (``nargs="?"``) missing,
+    a value for ``b`` (``nargs="?"``) would land in ``a``. A later positional
+    with a fixed count (``nargs=None`` or an int) is matched correctly.
+    """
+    missing = None
+    for param in route.params:
+        if not param.positional:
+            continue
+        if param.dest not in params:
+            missing = missing or param.dest
+        elif missing is not None and param.action.nargs in _VARIABLE_NARGS:
+            raise _bad(f"Parameter {param.dest!r} needs {missing!r} to be given too")
 
 
 def _to_str(value) -> str:
@@ -800,14 +879,23 @@ def _option_flag(action: argparse.Action) -> str:
     return action.option_strings[0]
 
 
-def _attached(flag: str, value) -> str:
-    """``--flag=value`` or ``-fvalue``: a value glued to its flag."""
+def _with_value(flag: str, value) -> list[str]:
+    """argv tokens giving *value* to *flag*, whatever the value looks like.
+
+    ``--flag=value``; a short flag takes the value as the next token
+    (``-f=x`` would read ``x``, ``-f`` + ``""`` keeps the empty string), or
+    glued (``-f-x``) when the value starts with ``-``.
+    """
     text = _to_str(value)
-    return f"{flag}={text}" if flag.startswith("--") else f"{flag}{text}"
+    if flag.startswith("--"):
+        return [f"{flag}={text}"]
+    if text.startswith("-"):
+        return [f"{flag}{text}"]
+    return [flag, text]
 
 
 def _plain(param: ApiParam, value) -> str:
-    """A value passed as a separate argv token (must not look like a flag)."""
+    """A value of a multi-value option (a separate token, must not look like a flag)."""
     text = _to_str(value)
     if text.startswith("-"):
         raise _bad(f"Invalid value for {param.dest!r}: {text!r}")
@@ -827,32 +915,58 @@ def _flag_argv(action: argparse.Action, flag: str, value: bool) -> list[str]:
     return [flag] if value else []
 
 
+# Leaf commands parse with ``parse_known_intermixed_args``, which mishandles
+# ``--`` followed by values starting with ``-`` before Python 3.12.
+_DASH_SAFE = sys.version_info >= (3, 12)
+
+
+def _is_format_param(param: ApiParam) -> bool:
+    """The view ``format`` option: the response format, not a command input."""
+    return param.view and param.dest == "format"
+
+
 def params_to_argv(route: ApiRoute, params: dict) -> list[str]:
-    """argv tokens (after the command tokens) for decoded *params*."""
+    """argv tokens (after the command tokens) for decoded *params*.
+
+    Positionals come first (a ``nargs="+"`` option would swallow them
+    otherwise). When one starts with ``-`` (``-5``, ``-name``) they go last,
+    after ``--``, which also ends any option list (Python 3.12+; a 422 on
+    older versions). The view ``format`` option is left out: the response
+    negotiation handles it.
+    """
     positionals: list[str] = []
     options: list[str] = []
     for param in route.params:  # parser order: positionals stay in order
-        if param.dest not in params:
+        if param.dest not in params or _is_format_param(param):
             continue
         value = params[param.dest]
         action = param.action
         if param.positional:
             values = value if isinstance(value, list) else [value]
-            positionals.extend(_plain(param, v) for v in values)
+            positionals.extend(_to_str(v) for v in values)
             continue
         flag = _option_flag(action)
         if param.kind == "flag":
             options.extend(_flag_argv(action, flag, bool(value)))
         elif param.kind == "count":
-            options.extend([flag] * int(value))
+            options.extend([flag] * _check_count(param, int(value)))
         elif param.kind == "list" and isinstance(action, argparse._AppendAction):
-            options.extend(_attached(flag, v) for v in value)
+            for item in value:
+                options.extend(_with_value(flag, item))
         elif param.kind == "list":
             options.append(flag)
             options.extend(_plain(param, v) for v in value)
         else:
-            options.append(_attached(flag, value))
-    return positionals + options
+            options.extend(_with_value(flag, value))
+    dashed = next((token for token in positionals if token.startswith("-")), None)
+    if dashed is None:
+        return positionals + options
+    if not _DASH_SAFE:
+        raise _bad(
+            f"Invalid value {dashed!r}: positional values starting with '-' "
+            "need Python 3.12 or later"
+        )
+    return [*options, "--", *positionals]
 
 
 # Responses
@@ -944,6 +1058,8 @@ def _render(view, payload, fmt: str, settings: dict) -> str:
 # Server
 # ============================
 
+_LOCK_INIT = threading.Lock()  # guards the lazy per-server request lock
+
 
 class ApiServerMixin(MixinBase):
     """Serve the exposed commands over HTTP (goes on the root command)."""
@@ -958,12 +1074,23 @@ class ApiServerMixin(MixinBase):
     meta__config__api_docs = MetaSetting(
         help="Serve Swagger UI, ReDoc and OpenAPI spec (default: true)"
     )
+    meta__config__api_max_body = MetaSetting(
+        help=f"Largest request body in bytes, larger ones get 413 ({DEFAULT_MAX_BODY})"
+    )
     meta__config__api_expose = MetaSetting(help=_ENDPOINT_SETTINGS["api_expose"])
     meta__config__api_method = MetaSetting(help=_ENDPOINT_SETTINGS["api_method"])
     meta__config__api_prefix = MetaSetting(help=_ENDPOINT_SETTINGS["api_prefix"])
 
-    # ctx lives on the root node: requests run one at a time.
-    _api_lock = threading.Lock()
+    @property
+    def _api_lock(self) -> threading.Lock:
+        """This server's request lock: ctx lives on the root node, so its
+        requests run one at a time (other apps in the process are not blocked).
+        """
+        lock = self.__dict__.get("_api_lock_obj")
+        if lock is None:
+            with _LOCK_INIT:
+                lock = self.__dict__.setdefault("_api_lock_obj", threading.Lock())
+        return lock
 
     def api_routes(self) -> list[ApiRoute]:
         """Endpoints below this node (raises ``ConfigurationError`` when invalid)."""
@@ -995,13 +1122,44 @@ class ApiServerMixin(MixinBase):
             for key, value in body.items():
                 param = _place(route.param(key), key, "body", params)
                 params[key] = _body_value(param, value)
+        _check_positional_gaps(route, params)
         return params
 
     def api_call(
         self, route: ApiRoute, params: dict, accept: str | None = None
     ) -> ApiResponse:
-        """Run one command and build its response (raises :class:`ApiError`)."""
-        args = self._api_parse(route, params)
+        """Run one command and build its response (raises :class:`ApiError`).
+
+        The response format is checked before the command runs, so a 406
+        never follows a side effect.
+        """
+        requested = self._api_requested_format(route, params)
+        from clak.views.base import _result_view
+
+        static_view, _ = _result_view(None, route.node)  # Meta.cli_view
+        if static_view is not None:
+            _pick_format(static_view, requested, accept)  # 406 before running
+        with self._api_lock:
+            cwd = os.getcwd()
+            try:
+                args = self._api_parse(route, params)
+                data = self._api_execute(route, args, cwd)
+                return self._api_respond(route, data, requested, accept)
+            except ApiError:
+                raise
+            except ClakParseError as err:
+                raise ApiError(err.status or 422, str(err.message)) from err
+            except ClakUserError as err:
+                raise ApiError(err.status or 400, str(err.message)) from err
+            except Exception as err:
+                logger.exception("API command failed")
+                raise ApiError(500, "Internal server error") from err
+            finally:
+                if os.getcwd() != cwd:  # a command changed directory
+                    os.chdir(cwd)
+
+    def _api_execute(self, route: ApiRoute, args: dict, cwd: str):
+        """Run the command; ``cli_exit(0)`` is a ``None`` result."""
         plugins = {
             "api": {"method": route.method, "path": route.path, "route": route},
             UI_SETTINGS_KEY: {
@@ -1009,28 +1167,24 @@ class ApiServerMixin(MixinBase):
                 "assume_yes": False,
                 "hint": "prompts are not available over the HTTP API",
             },
-            "work_dir": os.getcwd(),  # requests never change directory
+            "work_dir": cwd,  # requests never change directory
         }
-        with self._api_lock:
-            try:
-                data = self.cli_execute(args=args, plugins=plugins)
-                if isinstance(data, Iterator):
-                    data = list(data)
-                return self._api_respond(route, data, params, accept)
-            except ApiError:
-                raise
-            except ClakParseError as err:
-                raise ApiError(err.status or 422, str(err.message)) from err
-            except ClakUserError as err:
-                raise ApiError(err.status or 400, str(err.message)) from err
-            except SystemExit as err:  # cli_exit()
-                if err.code in (0, None):
-                    return ApiResponse(200, dump_response_json(None))
-                logger.error("Command exited with status %s", err.code)
-                raise ApiError(500, "Internal server error") from err
-            except Exception as err:
-                logger.exception("API command failed")
-                raise ApiError(500, "Internal server error") from err
+        try:
+            data = self.cli_execute(args=args, plugins=plugins)
+        except SystemExit as err:  # cli_exit()
+            if err.code in (0, None):
+                return None
+            logger.error("Command exited with status %s", err.code)
+            raise ApiError(500, "Internal server error") from err
+        return list(data) if isinstance(data, Iterator) else data
+
+    @staticmethod
+    def _api_requested_format(route: ApiRoute, params: dict) -> str | None:
+        """The ``?format=`` value, when the view's format option is exposed."""
+        param = route.param("format")
+        if param is not None and _is_format_param(param):
+            return params.get("format")
+        return None
 
     def _api_parse(self, route: ApiRoute, params: dict) -> dict:
         """Parse *params* with the command's parser (422 on any error)."""
@@ -1044,20 +1198,23 @@ class ApiServerMixin(MixinBase):
         except SystemExit as err:  # argparse exits on some bad input
             raise _bad("Invalid arguments") from err
 
-    def _api_respond(self, route, data, params, accept) -> ApiResponse:
+    def _api_respond(self, route, data, requested, accept) -> ApiResponse:
         from clak.views.base import ClakView, _result_view
 
+        if route.method == "DELETE" and data is None and route.status is None:
+            return ApiResponse(204, "", None)
         view, args = _result_view(data, route.node)
         payload = args[0] if args else data
         if view is not None and not args:
             payload = view.payload
-        requested = None
-        format_param = route.param("format")
-        if format_param is not None and format_param.view:
-            requested = params.get("format")
-        fmt, media_type = _pick_format(view, requested, accept)
-        if route.method == "DELETE" and data is None and route.status is None:
-            return ApiResponse(204, "", None)
+        try:
+            fmt, media_type = _pick_format(view, requested, accept)
+        except ApiError:
+            if route.method == "GET":
+                raise
+            # The command already ran: answer JSON (every view exports data)
+            # rather than a 406 that hides a side effect.
+            fmt, media_type = "json", JSON_TYPE
         settings: dict = {}
         if view is not None:
             ctx_settings = self.ctx.view_settings if self.ctx is not None else {}
@@ -1076,24 +1233,33 @@ class ApiServerMixin(MixinBase):
             raise ClakUserError("Basic auth needs both a user and a password")
         return ApiAuth(user, password) if user else None
 
-    def api_app(self, auth: ApiAuth | None = None, docs: bool | None = None) -> Any:
-        """Build the backend app (useful for tests or external servers)."""
+    def api_driver(self) -> ApiDriver:
+        """The HTTP backend named by ``Meta.api_driver`` (default ``fastapi``)."""
         name = self.query_cfg_parents("api_driver", default="fastapi")
         if name not in API_DRIVERS:
             raise ClakUserError(
                 f"Unknown API driver: {name}", advice=f"Available: {list(API_DRIVERS)}"
             )
+        return API_DRIVERS[name]()
+
+    def api_max_body(self) -> int:
+        """Largest accepted request body in bytes (``Meta.api_max_body``)."""
+        return int(self.query_cfg_parents("api_max_body", default=DEFAULT_MAX_BODY))
+
+    def api_app(self, auth: ApiAuth | None = None, docs: bool | None = None) -> Any:
+        """Build the backend app (useful for tests or external servers)."""
         if docs is None:
             docs = self.query_cfg_parents("api_docs", default=True)
-        return API_DRIVERS[name]().build(self, self.api_routes(), auth, docs)
+        return self.api_driver().build(self, self.api_routes(), auth, docs)
 
     def api_serve(self, host=None, port=None, auth: ApiAuth | None = None, docs=None):
         """Start the server (blocking)."""
-        host = host or self.query_cfg_parents("api_host", default=DEFAULT_HOST)
-        port = int(port or self.query_cfg_parents("api_port", default=DEFAULT_PORT))
-        name = self.query_cfg_parents("api_driver", default="fastapi")
+        if host is None:
+            host = self.query_cfg_parents("api_host", default=DEFAULT_HOST)
+        if port is None:
+            port = self.query_cfg_parents("api_port", default=DEFAULT_PORT)
         app = self.api_app(auth if auth is not None else self.api_auth(), docs=docs)
-        API_DRIVERS[name]().run(app, host, port)
+        self.api_driver().run(app, host, int(port))
 
 
 class ApiServeCmd(Parser):

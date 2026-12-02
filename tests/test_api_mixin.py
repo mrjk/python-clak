@@ -2,6 +2,7 @@
 
 import argparse
 import builtins
+import sys
 
 import pytest
 
@@ -658,8 +659,9 @@ def test_body_value_encoding():
         "/echo/g/n?count=1&count=2",  # repeated single value
         "/echo/g/n?force=maybe",  # bad flag
         "/echo/g/n?group=other",  # path parameter in the query
-        "/echo/g/--help",  # looks like a flag
         "/echo/g/n?help=1",  # help is not a parameter
+        "/echo/g/n?verbose=101",  # counter above MAX_COUNT
+        "/echo/g/n?verbose=-1",  # negative counter
         "/echo/g/n?verbosity=3",  # clak flag hidden
         "/echo/g/n?__cli_self__=x",  # internal dest
     ],
@@ -909,3 +911,163 @@ def test_missing_extra(monkeypatch, app):
 def test_cli_still_works(capsys):
     App(parse=False).dispatch(["users", "list", "--role", "admin"])
     assert "bob" in capsys.readouterr().out
+
+
+# Review regressions
+# ============================
+
+
+def test_flag_like_values_are_values(client):
+    """A value starting with ``-`` is data, never a flag."""
+    if sys.version_info < (3, 12):  # intermixed parse mishandles ``--``
+        assert client.get("/echo/g/--help").status_code == 422
+        assert client.get("/echo/g/n?tag=-t").json()["tag"] == ["-t"]
+        return
+    data = client.get("/echo/g/--help").json()
+    assert data["name"] == "--help"
+    data = client.get("/echo/g/-5?extra=-x&extra=y&tag=-t").json()
+    assert (data["name"], data["extra"], data["tag"]) == ("-5", ["-x", "y"], ["-t"])
+
+
+def test_short_only_option_values_kept():
+    class Opt(ApiGetMixin, Parser):
+        s = Argument("-s")
+        t = Argument("-t", action="append")
+
+        def cli_run(self, ctx, **_):
+            return [ctx.args.s, ctx.args.t]
+
+    client = TestClient(_root_with(Opt).api_app())
+    assert client.get("/one?s==abc&t=").json() == ["=abc", [""]]
+    assert client.get("/one?s=").json() == ["", None]
+    assert client.get("/one?s=-x&t=-y").json() == ["-x", ["-y"]]
+
+
+def test_counter_is_capped():
+    class Cnt(ApiPostMixin, Parser):
+        v = Argument("-v", action="count", default=0)
+
+        def cli_run(self, ctx, **_):
+            return ctx.args.v
+
+    client = TestClient(_root_with(Cnt).api_app())
+    assert client.post("/one", json={"v": 100}).json() == 100
+    assert client.post("/one", json={"v": 10**9}).status_code == 422
+
+
+def test_positional_gap_is_422():
+    class Pos(ApiGetMixin, Parser):
+        a = Argument("a", nargs="?", default="A")
+        b = Argument("b", nargs="?", default="B")
+
+        def cli_run(self, ctx, **_):
+            return [ctx.args.a, ctx.args.b]
+
+    client = TestClient(_root_with(Pos).api_app())
+    res = client.get("/one?b=x")
+    assert res.status_code == 422
+    assert "'a'" in res.json()["detail"]
+    assert client.get("/one?a=x").json() == ["x", "B"]
+    assert client.get("/one?a=x&b=y").json() == ["x", "y"]
+
+
+def test_positional_gap_before_fixed_count_is_fine():
+    class Pos(ApiGetMixin, Parser):
+        a = Argument("a", nargs="?", default="A")
+        b = Argument("b")
+
+        def cli_run(self, ctx, **_):
+            return [ctx.args.a, ctx.args.b]
+
+    client = TestClient(_root_with(Pos).api_app())
+    assert client.get("/one/x").json() == ["A", "x"]
+
+
+def test_format_param_not_sent_to_parser(client):
+    """``?format=`` picks the response even when the CLI choices differ."""
+    assert client.get("/doc?format=json").json() == "# Title"
+    assert client.get("/doc?format=view").status_code == 200
+
+
+def test_unsafe_method_never_406_after_running():
+    calls = []
+
+    class Make(ApiPostMixin, Parser):
+        def cli_run(self, ctx, **_):
+            calls.append(1)
+            return {"ok": True}
+
+    client = TestClient(_root_with(Make).api_app())
+    res = client.post("/one", headers={"accept": "text/csv"})
+    assert res.status_code == 201
+    assert res.json() == {"ok": True}
+
+
+def test_static_view_406_before_running():
+    calls = []
+
+    class Make(ApiPostMixin, MarkdownViewMixin, Parser):
+        def cli_run(self, ctx, **_):
+            calls.append(1)
+            return "# x"
+
+    client = TestClient(_root_with(Make).api_app())
+    assert client.post("/one", headers={"accept": "text/csv"}).status_code == 406
+    assert calls == []
+
+
+def test_cli_exit_zero_follows_route_status():
+    class Bye(ApiDeleteMixin, Parser):
+        def cli_run(self, ctx, **_):
+            self.cli_exit(0)
+
+    client = TestClient(_root_with(Bye).api_app())
+    assert client.delete("/one").status_code == 204
+
+
+def test_cwd_restored_after_request(tmp_path):
+    import os
+
+    class Move(ApiGetMixin, Parser):
+        def cli_run(self, ctx, **_):
+            os.chdir(tmp_path)
+            return ctx.plugins["work_dir"]
+
+    before = os.getcwd()
+    client = TestClient(_root_with(Move).api_app())
+    assert client.get("/one").json() == before
+    assert os.getcwd() == before
+
+
+def test_lock_is_per_server():
+    a, b = _root_with(Gen), _root_with(Gen)
+    assert a._api_lock is a._api_lock
+    assert a._api_lock is not b._api_lock
+
+
+def test_docs_need_auth_when_auth_is_set(app):
+    c = TestClient(app.api_app(ApiAuth("u", "p")))
+    for path in ("/docs", "/redoc", "/openapi.json"):
+        assert c.get(path).status_code == 401, path
+        assert c.get(path, auth=("u", "p")).status_code == 200, path
+    assert "/users/{name}" in c.get("/openapi.json", auth=("u", "p")).json()["paths"]
+
+
+def test_body_size_limit():
+    class Big(ApiPostMixin, Parser):
+        name = Argument("name", api="body")
+
+        def cli_run(self, ctx, **_):
+            return len(ctx.args.name)
+
+    class Root(ApiServerMixin, Parser):
+        one = Command(Big)
+
+        class Meta:
+            api_max_body = 64
+
+    client = TestClient(Root(parse=False).api_app())
+    assert client.post("/one", json={"name": "x"}).json() == 1
+    assert client.post("/one", json={"name": "x" * 100}).status_code == 413
+    chunked = client.post("/one", content=iter([b'{"name": "', b"x" * 100, b'"}']))
+    assert chunked.status_code == 413

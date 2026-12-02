@@ -292,7 +292,7 @@ rules: they are always query parameters, even on POST, PUT and PATCH.
 | --- | --- | --- |
 | Scalar (`--count`, `type=int`) | `?count=3` | `"count": 3` |
 | Flag (`store_true`, `store_false`, `BooleanOptionalAction`) | `?force=true`, or a bare `?force`; false is `false`, `0`, `no` or `off` | `"force": true` |
-| Counter (`action="count"`) | `?verbose=2` | `"verbose": 2` |
+| Counter (`action="count"`) | `?verbose=2` (0 to 100) | `"verbose": 2` |
 | List (`action="append"`, `nargs="*"`, `nargs="+"`) | repeat the key: `?tag=a&tag=b` | `"tag": ["a", "b"]` |
 
 The value is the one the command receives: for a `store_false` flag such as
@@ -306,10 +306,19 @@ Rejected with **422**, before the command runs:
 - the same parameter both in the path and in the query or body;
 - a repeated key for a single-value argument;
 - `null` values, a body that is not a JSON object, invalid JSON;
-- a positional value starting with `-` (it would read as a flag);
+- a counter above 100;
+- a positional left out while a later one with a variable count (`nargs="?"`,
+  `"*"`, `"+"`) is given: positionals are passed by position, so the value
+  would land in the wrong argument;
 - any value the parser itself rejects.
 
-A body sent with GET or DELETE is ignored.
+Values are always data, never flags: `GET /users/-5` or `?name=--help` pass
+`-5` and `--help` to the argument as they are. On Python 3.10 and 3.11, a
+positional value starting with `-` is rejected with 422 instead (option values
+are fine): argparse's intermixed parsing mishandles `--` before Python 3.12.
+
+A body larger than `Meta.api_max_body` (1 MiB by default) is rejected with
+**413**. A body sent with GET or DELETE is ignored.
 
 ## Exposing a whole group
 
@@ -508,7 +517,11 @@ JSON is the default. A client can ask for the view's text rendering with the
 | `MarkdownView`, `RstView` | `text/markdown`, `text/x-rst` | `raw` | The source text |
 
 A command without a view only answers JSON. Asking a view for a type it can't
-produce returns **406**.
+produce returns **406**. When the command's view is set statically (a view
+mixin or `Meta.cli_view`), this check runs before the command. When the type
+can only be checked afterwards (a view returned by `cli_run`), GET still
+answers 406, but POST, PUT, PATCH and DELETE answer JSON instead: the command
+has already run, and a 406 would hide its side effect.
 
 ### Return your data
 
@@ -529,7 +542,8 @@ or other iterator is turned into a list.
 | `raise ApiError(404, "No such user")` | `404` |
 | Missing or wrong credentials | `401` |
 | Path exists, method doesn't | `405` |
-| `cli_exit(0)` | `200` |
+| `cli_exit(0)` | Same as returning `None`: the route's success status (`204` for DELETE) |
+| Request body over `api_max_body` | `413` |
 | Non-zero `cli_exit`, any other exception | `500` (logged with traceback; the response only says `Internal server error`) |
 
 Raise `ApiError` when a command only makes sense over HTTP, and
@@ -576,7 +590,13 @@ INFO: Swagger UI: http://0.0.0.0:8080/docs
 | - | `api_driver` | `fastapi` |
 
 Basic auth is enabled when both a user and a password are set, and applies to
-every endpoint.
+every endpoint and to the generated documentation.
+
+`--auth-password` is visible to other users of the machine (`ps`) and stays in
+the shell history. Prefer `Meta.api_auth_password`, read from your own secret
+source, for example `api_auth_password = os.environ.get("MYAPP_API_PASSWORD")`.
+Basic auth sends the password in clear text: put the server behind HTTPS
+(a reverse proxy) when it listens on anything other than `127.0.0.1`.
 
 ### Generated documentation
 
@@ -670,6 +690,7 @@ class AuditMixin:
 | `api_exclude` | This command | `()` | Arguments not exposed |
 | `api_status` | This command | see [Status codes](#status-codes) | Success status code |
 | `api_host`, `api_port`, `api_driver`, `api_docs`, `api_auth_user`, `api_auth_password` | Root | see [The serve command](#the-serve-command) | Server settings |
+| `api_max_body` | Root | `1048576` | Largest request body in bytes (413 above) |
 
 ### Classes
 
@@ -684,7 +705,8 @@ class AuditMixin:
 
 ### Limitations
 
-- Requests run one at a time: a slow command delays the others.
+- Requests run one at a time: a slow command delays the other commands
+  (auth failures and the docs still answer at once). There is no timeout.
 - No CORS, no per-endpoint or per-method auth, no pagination, no streaming
   responses.
 
