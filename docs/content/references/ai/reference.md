@@ -29,7 +29,9 @@ from clak import (
     RawViewMixin, MarkdownViewMixin, RstViewMixin, CompositeViewMixin,
     XDGConfFileMixin, XDGDataDirMixin, XDGCacheDirMixin, XDGLogDirMixin,
     WorkDirMixin,
-    ApiServerMixin, ApiEndpointMixin, ApiServeCmd,   # HTTP API (POC, extra [api])
+    ApiServerMixin, ApiEndpointMixin, ApiServeCmd,   # HTTP API (extra [api])
+    ApiGetMixin, ApiPostMixin, ApiPutMixin, ApiPatchMixin, ApiDeleteMixin,
+    ApiError, ClakUserError,
     CompCmdRender, CompRenderCmdMixin, CompRenderOptMixin,
     OPTIONAL, ZERO_OR_MORE, ONE_OR_MORE, SUPPRESS, RecursiveHelpFormatter,
     ParserNode,
@@ -157,7 +159,9 @@ Views Meta (with view mixins):
         view_sort_mode = "asc" | "desc"
 
 API Meta (with ApiServerMixin): api_host, api_port, api_driver,
-        api_auth_user, api_auth_password, api_docs; api_path on an endpoint.
+        api_auth_user, api_auth_password, api_docs (root);
+        api_expose, api_method, api_prefix (inherited);
+        api_path, api_params, api_exclude, api_status (this command).
 
 Config Meta (with XDGConfFileMixin):
         app_name = "myapp"
@@ -355,16 +359,26 @@ Prompts go to stderr.
 WorkDirMixin adds -W/--work-dir (resolved path in ctx.work_dir).
 
 ==============================================================================
-HTTP API (POC, extra mrjk.clak[api])
+HTTP API (extra mrjk.clak[api]), see documentations/api.md
 ==============================================================================
 
-class App(ApiServerMixin, Parser):
-    add = Command(Add)                  # Add uses ApiEndpointMixin to opt in
-    serve = Command(ApiServeCmd)        # --host --port --auth-user ...
+class Show(ApiGetMixin, ListViewMixin, Parser):   # or ApiEndpointMixin (GET)
+    name = Argument("name")                       # path: /users/show/{name}
+    role = Argument("--role", api="query")        # api="path|query|body"|False
+    class Meta:
+        api_path = "/users/{name}"                # optional template
 
-Opted-in commands are served as POST /path/to/cmd with a JSON body; optional
-basic auth; pluggable drivers (FastAPI first). Experimental: do not assume
-stability.
+class App(ApiServerMixin, Parser):
+    users = Command(Users)
+    serve = Command(ApiServeCmd)        # --host --port --auth-user --docs
+
+Required single positionals go in the path; other arguments in the query
+(GET/DELETE) or the JSON body (POST/PUT/PATCH). Clak's own flags are hidden;
+view options are query parameters. The response is the view's to_data() as
+JSON (Accept / ?format= for text, yaml, csv). Status: 201 POST, 204 DELETE
+returning None, 422 bad params, 400 ClakUserError (or its status=),
+ApiError(status, msg). ctx.plugins["api"] is set during a request.
+Tests: TestClient(App(parse=False).api_app()).
 
 ==============================================================================
 HOOKS & PLUGINS (advanced)

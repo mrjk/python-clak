@@ -118,7 +118,7 @@ class Meta:
 | -v logging + self.logger | LoggingOptMixin |
 | XDG paths + load config file | XDGConfFileMixin (--conf-file → ctx.config); XDGDataDirMixin / XDGCacheDirMixin / XDGLogDirMixin (one flag each) |
 | --interactive / --no-input / -y; -W/--work-dir | RuntimeOptMixin; WorkDirMixin |
-| Serve commands over HTTP (experimental) | ApiServerMixin / ApiEndpointMixin / ApiServeCmd |
+| Serve commands as a REST API | ApiServerMixin on the root; ApiEndpointMixin or ApiGet/Post/Put/Patch/DeleteMixin per command; ApiServeCmd |
 | Emit shell completion script | CompCmdRender as a Command |
 | TTY / size / color on ctx | ctx.runtime (core); optional ctx.facts (host/user/distro); ctx.settings (CLAK_* flags) |
 

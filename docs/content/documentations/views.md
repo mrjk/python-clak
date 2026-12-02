@@ -447,6 +447,58 @@ CLI `--format-scope first|all` overrides Meta. Envelope shape for json/yaml:
 starting with `# section: <name>` and optional `# title:` / `# description:`
 comments.
 
+## Data output (`to_data`)
+
+A view has two outputs: `to_text` renders for people, and `to_data` exports
+for machines. `to_data(payload, settings)` returns plain data (dicts, lists,
+strings, numbers) that can be dumped as JSON or YAML. The default returns the
+payload unchanged, so existing views keep working.
+
+Everything that exports structured data goes through it:
+
+- the CLI's `--format json` / `yaml` on table views;
+- the `--format-scope all` envelope of a `CompositeView` (each section's
+  `data`);
+- the [HTTP API](api.md#responses-come-from-the-view) response.
+
+So a command exports the same data everywhere.
+
+| View | `to_data` returns |
+| --- | --- |
+| `ListView`, `ShowView` | The rows (or the record), keeping `columns` and sorted by `sort_columns` / `sort_mode` |
+| `CompositeView` | The primary section's data; with `format_scope = "all"`, the envelope `{"sections": [...]}` |
+| `DataView`, `PprintView` | The payload, unchanged |
+| `RawView`, `MarkdownView`, `RstView` | The text |
+| A custom view, without `to_data` | The payload, unchanged |
+
+Override it in your own view when machines should get something other than
+the payload, for example raw numbers where the terminal shows readable ones:
+
+```python
+from clak.views import ClakView
+
+
+class UsageView(ClakView):
+    "Disk usage: readable sizes for people, bytes and a total for machines"
+
+    def to_text(self, payload, settings):
+        return "\n".join(
+            f"{human_size(row['bytes']):>8}  {row['path']}" for row in payload
+        )
+
+    def to_data(self, payload, settings):
+        return {
+            "total_bytes": sum(row["bytes"] for row in payload),
+            "items": payload,
+        }
+```
+
+`settings` is the same merged dict `to_text` receives (view defaults, the
+view's own settings, `Meta.view_*` and the CLI flags), so both outputs can
+follow the same options. To call it directly, use
+`view.to_data_view(payload, **settings)`, the data counterpart of
+`to_string`.
+
 ## CLI overrides
 
 When a mixin is present, CLI flags merge into `.render(**kwargs)`.

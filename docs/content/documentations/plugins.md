@@ -89,8 +89,8 @@ All mixins are importable from `clak` (and from `clak.comp`).
 | `XDGLogDirMixin` | `--log-dir` (default `$XDG_CACHE_HOME/<app>/logs`) | `app_name` | `ctx.args.log_dir` | [Config](config.md) |
 | `WorkDirMixin` | `-W`/`--work-dir` | - | `ctx.work_dir`, `ctx.plugins["work_dir"]` (also changes the process cwd) | [Config](config.md) |
 | `InspectMixin` (`ClakInspect`) | `--cli-inspect[=env\|mixins\|tree\|runtime\|all]` | - | - | [Environment](environment.md) |
-| `ApiServerMixin` | - (use `ApiServeCmd` for `--host`, `--port`, `--auth-user`, `--auth-password`) | `api_host`, `api_port`, `api_driver`, `api_auth_user`, `api_auth_password` | - | - |
-| `ApiEndpointMixin` | - | `api_path` | - | - |
+| `ApiServerMixin` | - (use `ApiServeCmd` for `--host`, `--port`, `--auth-user`, `--auth-password`, `--docs`) | `api_host`, `api_port`, `api_driver`, `api_docs`, `api_auth_user`, `api_auth_password`, `api_expose`, `api_method`, `api_prefix` | `ctx.plugins["api"]` during a request | [HTTP API](api.md) |
+| `ApiEndpointMixin` (`ApiGetMixin`, `ApiPostMixin`, `ApiPutMixin`, `ApiPatchMixin`, `ApiDeleteMixin`) | - | `api_expose`, `api_method`, `api_path`, `api_prefix`, `api_params`, `api_exclude`, `api_status` | - | [HTTP API](api.md) |
 | `RichHelpMixin` | - | sets `help_formatter` to the Rich formatter | - | [Help](help.md) |
 | `CompRenderOptMixin` | `--completion` (prints bash completion code) | - | - | [Completion](completion.md) |
 | `CompRenderCmdMixin` | `-s`/`--shell {bash,zsh,tcsh,fish,powershell}`, `--no-defaults`, `--complete-arguments ...` (hidden: `--executable`, `-e`/`--external-argcomplete-script`) | - | - | [Completion](completion.md) |
@@ -99,12 +99,14 @@ All mixins are importable from `clak` (and from `clak.comp`).
 attach it with `completion = Command(CompCmdRender)`.
 
 `ApiServerMixin` (root) and `ApiEndpointMixin` (commands to expose, opt-in)
-serve the CLI over HTTP: `app users add` becomes `POST /users/add`, the JSON
-body maps argument names to values and is validated by the command's own
-parser (422 on bad input, 400 on `ClakUserError`). Attach the ready-made
-`serve = Command(ApiServeCmd)`. Needs `pip install 'mrjk.clak[api]'`; backends
-are pluggable through `clak.comp.api.API_DRIVERS` (`fastapi` ships first).
-See `examples/script_api.py`.
+serve the CLI as a REST API: `app users show bob` becomes
+`GET /users/show/bob`, arguments become path, query or body parameters
+validated by the command's own parser, and the response is the command's
+result as its view exports it. The method mixins (`ApiPostMixin`, ...) pick
+the HTTP method. Attach the ready-made `serve = Command(ApiServeCmd)`. Needs
+`pip install 'mrjk.clak[api]'`; backends are pluggable through
+`clak.comp.api.API_DRIVERS` (`fastapi` ships first). See
+[HTTP API](api.md) and `examples/script_api.py`.
 
 Rich help is already the `Parser` default; `RichHelpMixin` only re-enables it
 on a branch where a parent set `Meta.help_formatter = RecursiveHelpFormatter`.

@@ -19,6 +19,7 @@ nav:
       - Batch mode: unattended.md
       - Config: config.md
       - Completion: completion.md
+      - HTTP API: api.md
 
   - Advanced:
       - Error handling: exceptions.md

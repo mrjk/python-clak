@@ -9,9 +9,25 @@
   `("CLAK",)`) lets an app read `MYAPP_*`, `CLAK_*` or both, by priority.
   See `documentations/environment.md`.
 - `InspectMixin` (alias `ClakInspect`): `--cli-inspect[=env|mixins|tree|runtime|all]`.
+- HTTP API as a REST layer (see `documentations/api.md`): method mixins
+  (`ApiGetMixin`, `ApiPostMixin`, `ApiPutMixin`, `ApiPatchMixin`,
+  `ApiDeleteMixin`), path / query / body parameters (`Argument(api=...)`,
+  `Meta.api_params`, `Meta.api_exclude`, `Meta.api_path` templates),
+  `Meta.api_expose`, `Meta.api_method`, `Meta.api_prefix`, `Meta.api_status`,
+  responses from the command's view with `Accept` / `?format=` negotiation,
+  OpenAPI parameters, and `ctx.plugins["api"]` during a request.
+- Views: `ClakView.to_data()` / `to_data_view()` export plain data for
+  machines; `--format json|yaml`, composite envelopes and the HTTP API use it.
+- `ClakUserError(..., status=...)` and `ApiError` set the HTTP status of an
+  API error; both are exported from `clak`.
 
 ### Changed
 
+- HTTP API (breaking, it was a proof of concept): exposed commands default to
+  `GET` (use `ApiPostMixin` for POST), parameters can be in the path or the
+  query, and drivers call `api_decode()` then `api_call()`, which returns an
+  `ApiResponse`. Clak's own flags (logging, runtime, config paths, ...) are
+  declared `api=False` and are not API parameters.
 - `ClakContext` now declares `work_dir`, `config`, `interactive` and
   `assume_yes` (default `None`). They are always present in
   `ctx.as_kwargs()`, so every `cli_group(**kwargs)` receives them.
