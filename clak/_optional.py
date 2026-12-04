@@ -15,7 +15,7 @@ from clak.exception import ClakUserError
 # Top-level package -> (pip distribution name, clak extra)
 _EXTRAS = {
     "yaml": ("PyYAML", "config"),
-    "rich": ("rich", "markdown"),
+    "rich": ("rich", "colors"),
     "docutils": ("docutils", "rst"),
     "coloredlogs": ("coloredlogs", "colors"),
 }

@@ -1362,9 +1362,21 @@ dependencies = [
 [package.optional-dependencies]
 colors = [
     { name = "coloredlogs" },
+    { name = "rich" },
 ]
 config = [
     { name = "pyyaml" },
+]
+extra = [
+    { name = "docutils" },
+    { name = "pyyaml" },
+    { name = "rich" },
+]
+full = [
+    { name = "coloredlogs" },
+    { name = "docutils" },
+    { name = "pyyaml" },
+    { name = "rich" },
 ]
 markdown = [
     { name = "rich" },
@@ -1407,11 +1419,14 @@ requires-dist = [
     { name = "argcomplete", specifier = ">=3.6.2,<4.0.0" },
     { name = "coloredlogs", marker = "extra == 'colors'", specifier = ">=15.0.1,<16.0.0" },
     { name = "docutils", marker = "extra == 'rst'", specifier = ">=0.21.0,<1.0.0" },
+    { name = "mrjk-clak", extras = ["extra", "colors"], marker = "extra == 'full'" },
+    { name = "mrjk-clak", extras = ["markdown", "rst", "config"], marker = "extra == 'extra'" },
     { name = "prettytable", specifier = ">=3.16.0,<4.0.0" },
     { name = "pyyaml", marker = "extra == 'config'", specifier = ">=6.0,<7.0" },
+    { name = "rich", marker = "extra == 'colors'", specifier = ">=14.0.0,<15.0.0" },
     { name = "rich", marker = "extra == 'markdown'", specifier = ">=14.0.0,<15.0.0" },
 ]
-provides-extras = ["colors", "config", "markdown", "rst"]
+provides-extras = ["colors", "config", "markdown", "rst", "extra", "full"]
 
 [package.metadata.requires-dev]
 dev = [

@@ -12,7 +12,7 @@ pytestmark = pytest.mark.tags("unit-tests")
 
 def test_install_hint_maps_package_to_extra():
     assert install_hint("yaml") == "pip install 'mrjk.clak[config]'"
-    assert install_hint("rich.syntax") == "pip install 'mrjk.clak[markdown]'"
+    assert install_hint("rich.syntax") == "pip install 'mrjk.clak[colors]'"
     assert install_hint("docutils.core") == "pip install 'mrjk.clak[rst]'"
 
 
@@ -35,4 +35,4 @@ def test_missing_module(monkeypatch):
     with pytest.raises(ClakUserError) as exc:
         require("rich.console", "Markdown rendering")
     assert str(exc.value) == "Markdown rendering requires the rich package"
-    assert exc.value.advice == "Install with: pip install 'mrjk.clak[markdown]'"
+    assert exc.value.advice == "Install with: pip install 'mrjk.clak[colors]'"

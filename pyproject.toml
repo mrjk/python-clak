@@ -34,10 +34,20 @@ Repository = "https://github.com/mrjk/python-clak"
 Issues = "https://github.com/mrjk/python-clak/issues"
 
 [project.optional-dependencies]
-colors = ["coloredlogs (>=15.0.1,<16.0.0)"]
+colors = [
+    "coloredlogs (>=15.0.1,<16.0.0)",
+    "rich (>=14.0.0,<15.0.0)",
+]
 config = ["pyyaml (>=6.0,<7.0)"]
 markdown = ["rich (>=14.0.0,<15.0.0)"]
 rst = ["docutils (>=0.21.0,<1.0.0)"]
+# Aggregates: rich + docutils + pyyaml, then everything including colors.
+extra = [
+    "mrjk.clak[markdown,rst,config]",
+]
+full = [
+    "mrjk.clak[extra,colors]",
+]
 
 [build-system]
 requires = ["uv_build>=0.9.0,<0.14.0"]

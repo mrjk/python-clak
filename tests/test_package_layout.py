@@ -109,3 +109,10 @@ def test_lazy_exports_resolve_and_unknown_names_raise():
     assert clak.comp.ui_session is not None
     assert not hasattr(clak, "NoSuchThing")
     assert not hasattr(clak.comp, "NoSuchThing")
+
+
+def test_distribution_exposes_colors_and_aggregate_extras():
+    from importlib.metadata import metadata
+
+    extras = set(metadata("mrjk.clak").get_all("Provides-Extra") or [])
+    assert {"colors", "config", "markdown", "rst", "extra", "full"} <= extras

@@ -260,7 +260,7 @@ def test_markdown_view_missing_rich_raises(monkeypatch):
     # Undo block before assertions so pytest-clarity can import rich for diffs
     monkeypatch.undo()
     assert "rich" in str(exc.value.message).lower()
-    assert "mrjk.clak[markdown]" in (exc.value.advice or "")
+    assert "mrjk.clak[colors]" in (exc.value.advice or "")
 
 
 def test_rst_view_missing_docutils_raises(monkeypatch):
