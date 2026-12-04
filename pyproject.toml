@@ -36,10 +36,10 @@ Issues = "https://github.com/mrjk/python-clak/issues"
 [project.optional-dependencies]
 colors = [
     "coloredlogs (>=15.0.1,<16.0.0)",
-    "rich (>=14.0.0,<15.0.0)",
+    "rich (>=14.0.0,<16.0.0)",
 ]
 config = ["pyyaml (>=6.0,<7.0)"]
-markdown = ["rich (>=14.0.0,<15.0.0)"]
+markdown = ["rich (>=14.0.0,<16.0.0)"]
 rst = ["docutils (>=0.21.0,<1.0.0)"]
 # Aggregates: rich + docutils + pyyaml, then everything including colors.
 extra = [
@@ -77,7 +77,7 @@ dev = [
     "pymarkdownlnt>=0.9.26,<0.10",
     "pytest-tagging>=1.6.0,<2",
     "sh>=2.2.1,<3",
-    "rich>=14.0.0,<15",
+    "rich>=14.0.0,<16",
     "docutils>=0.21.0,<0.22",
     "commitizen>=4.20,<5",
 ]
