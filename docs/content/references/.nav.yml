@@ -1,0 +1,15 @@
+---
+title: References
+nav:
+  - Components:
+      - comp/index.md
+      - comp/views.md
+      - Options:
+          - comp/help.md
+          - comp/logging.md
+          - comp/completion.md
+          - comp/config.md
+          - comp/inspect.md
+          - comp/runtime.md
+  - ai
+  - architecture

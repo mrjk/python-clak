@@ -28,10 +28,6 @@ class Section(NamedTuple):
     meta: dict
 
 
-def _section_kind(view: ClakView) -> str:
-    return view.section_kind
-
-
 def _as_section_meta(raw) -> dict:
     """Keep only non-empty ``title`` / ``description`` strings."""
     if raw is None:
@@ -131,18 +127,36 @@ class CompositeView(ClakView):
         super().__init__(payload=sections, **kwargs)
         self.primary_name = primary
 
+    @staticmethod
+    def _pop_scope(settings) -> str:
+        scope = settings.pop("format_scope", None) or DEFAULT_FORMAT_SCOPE
+        if not isinstance(scope, str) or scope.lower() not in FORMAT_SCOPES:
+            raise ValueError(
+                f"format_scope must be one of {sorted(FORMAT_SCOPES)}, got {scope!r}"
+            )
+        return scope.lower()
+
+    def to_data(self, payload, settings):
+        """Primary section's data; ``format_scope="all"``: the sections envelope."""
+        sections = normalize_sections(payload)
+        if not sections:
+            return None
+        settings = dict(settings)
+        settings.pop("format", None)
+        scope = self._pop_scope(settings)
+        primary_name, primary_view, _ = self._resolve_primary(sections)
+        if scope == "first":
+            child_kw = primary_view.section_settings(settings, primary=True)
+            return primary_view.to_data_view(**child_kw)
+        return self._envelope(sections, settings, primary_name)
+
     def to_text(self, payload, settings):
         sections = normalize_sections(payload)
         if not sections:
             return ""
 
         fmt = settings.pop("format", None) or "view"
-        scope = settings.pop("format_scope", None) or DEFAULT_FORMAT_SCOPE
-        if not isinstance(scope, str) or scope.lower() not in FORMAT_SCOPES:
-            raise ValueError(
-                f"format_scope must be one of {sorted(FORMAT_SCOPES)}, got {scope!r}"
-            )
-        scope = scope.lower()
+        scope = self._pop_scope(settings)
 
         primary_name, primary_view, _ = self._resolve_primary(sections)
 
@@ -165,9 +179,9 @@ class CompositeView(ClakView):
     def _resolve_primary(self, sections: Sequence[Section]) -> Section:
         if self.primary_name is None:
             return sections[0]
-        for name, view, meta in sections:
-            if name == self.primary_name:
-                return name, view, meta
+        for section in sections:
+            if section.name == self.primary_name:
+                return section
         names = [name for name, _, _ in sections]
         raise ValueError(
             f"primary section {self.primary_name!r} not found; available: {names}"
@@ -260,6 +274,9 @@ class CompositeView(ClakView):
         if fmt == "csv":
             return self._render_envelope_csv(sections, settings, primary_name)
 
+        return dump(self._envelope(sections, settings, primary_name), fmt)
+
+    def _envelope(self, sections, settings, primary_name) -> dict:
         envelope = {"sections": []}
         for name, view, meta in sections:
             entry = {
@@ -271,16 +288,17 @@ class CompositeView(ClakView):
                 {key: meta[key] for key in ("title", "description") if key in meta}
             )
             envelope["sections"].append(entry)
-
-        return dump(envelope, fmt)
+        return envelope
 
     def _render_envelope_csv(self, sections, settings, primary_name):
         blocks = []
         for name, view, meta in sections:
             blocks.append(f"# section: {name}")
-            for key in ("title", "description"):
-                if key in meta:
-                    blocks.append(f"# {key}: {meta[key]}")
+            blocks.extend(
+                f"# {key}: {meta[key]}"
+                for key in ("title", "description")
+                if key in meta
+            )
             blocks.append(view.section_csv(settings, primary=name == primary_name))
             blocks.append("")
         return "\n".join(blocks).rstrip() + "\n"

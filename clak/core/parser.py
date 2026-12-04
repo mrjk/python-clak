@@ -14,7 +14,7 @@ Dispatch and exception handling live in ``clak.core._dispatch`` and
 
 import argparse
 import logging
-from typing import Any
+from typing import Any, cast
 
 from clak import exception
 from clak.core._dispatch import Dispatcher
@@ -32,6 +32,7 @@ from clak.core.descriptors import (
 )
 from clak.core.help_render import (
     HELP_SUBCOMMANDS_ALL,
+    HELP_TOPIC_PREFIX,
     HelpArg,
     HelpLayout,
     HelpRenderer,
@@ -41,7 +42,12 @@ from clak.core.help_render import (
     topic_flag,
 )
 from clak.core.nodes import NOT_SET, Node
-from clak.runtime.settings import apply_debug_logging
+from clak.runtime.envvars import (
+    default_prefixes,
+    normalize_prefixes,
+    set_default_prefixes,
+)
+from clak.runtime.settings import ClakSettings, apply_debug_logging
 
 logger = logging.getLogger(__name__)
 
@@ -58,6 +64,18 @@ PROPAGATE_OPTIONS_GROUP_DEFAULT = "parent options"
 # ``cli_group`` / ``cli_run``. Read configuration from ``instance`` (the node
 # being walked) so a subcommand's ``Meta`` wins.
 CLI_HOOK_PREFIX = "cli_hook__"
+
+_HOOK_NAMES: dict[type, tuple[str, ...]] = {}
+
+
+def _hook_names(cls: type) -> tuple[str, ...]:
+    """Sorted ``cli_hook__*`` attribute names of *cls*, computed once per class."""
+    names = _HOOK_NAMES.get(cls)
+    if names is None:
+        names = _HOOK_NAMES[cls] = tuple(
+            name for name in dir(cls) if name.startswith(CLI_HOOK_PREFIX)
+        )
+    return names
 
 
 class ParserNode(Node):
@@ -89,6 +107,12 @@ class ParserNode(Node):
     meta__cli_view = None  # ClakView instance or subclass (see Meta.cli_view)
 
     # Meta settings
+    meta__config__env_prefixes = MetaSetting(
+        help=(
+            "Env var prefixes, by priority (default: ('CLAK',)). "
+            "('MYAPP', 'CLAK') reads MYAPP_X then CLAK_X; ('MYAPP',) only MYAPP_X."
+        ),
+    )
     meta__config__name = MetaSetting(
         help="Name of the parser",
     )
@@ -203,7 +227,7 @@ class ParserNode(Node):
         self,
         add_help: bool = True,
         parent: "ParserNode | None" = None,
-        name: str | None = None,
+        name: str | None = None,  # accepted for API compat; name comes from Meta
         key: str | None = None,
         parser: ClakArgumentParser | None = None,
         proc_name: str | None = None,
@@ -220,10 +244,11 @@ class ParserNode(Node):
         """
         self.logger = logger
 
-        if parent is None:
-            apply_debug_logging()
-
         super().__init__(parent=parent)
+
+        if parent is None:
+            self._apply_env_prefixes()
+            apply_debug_logging()
 
         self.dispatcher = Dispatcher(self)
         self.help_args = []
@@ -250,11 +275,11 @@ class ParserNode(Node):
             self.proc_name = self.parser.prog
         else:
             self.parser = parser
-            self.proc_name = self.parent.proc_name
+            self.proc_name = cast("ParserNode", self.parent).proc_name
             # add_parser() builds ClakArgumentParser without clak_instance.
             self.parser.clak_instance = self
 
-        self._install_help_flag()
+        self._install_help_short_flags()
 
         # Init _subparsers
         self._subparsers = None
@@ -289,16 +314,15 @@ class ParserNode(Node):
         "Create a new parser"
         usage, desc, epilog = self.help_texts({"self": self})
         # parse_intermixed / allow_abbrev are set by _install_help.
-        parser = ClakArgumentParser(
+        return ClakArgumentParser(
             prog=self.proc_name,
             usage=usage,
             description=desc,
             epilog=epilog,
-            add_help=False,  # help flags are owned by _install_help_flags
+            add_help=False,  # help flags are owned by _install_help_*_flags
             exit_on_error=False,
             clak_instance=self,
         )
-        return parser
 
     def get_help_formatter_class(self):
         """Return the legacy ``help_formatter`` marker class for this node.
@@ -349,15 +373,16 @@ class ParserNode(Node):
                     flag,
                     action=HelpAllAction,
                     const=title,
-                    dest=f"help_{flag[7:].replace('-', '_')}",
+                    dest=f"help_{flag[len(HELP_TOPIC_PREFIX) :].replace('-', '_')}",
                     default=argparse.SUPPRESS,
                     help=argparse.SUPPRESS,
                 )
 
-    def _install_help_flag(self) -> None:
+    def _install_help_short_flags(self) -> None:
         """Register ``-h/--help``; runs first so it leads usage and options."""
         if not self.add_help or not hasattr(self.parser, "add_argument"):
             return
+        specs: list[dict[str, Any]]
         if self._is_help_split():
             specs = [
                 dict(
@@ -388,7 +413,7 @@ class ParserNode(Node):
             item.help_flag = True
             self.help_args.append(item)
 
-    def _install_help_flags(self) -> None:
+    def _install_help_long_flags(self) -> None:
         """Register ``--help-all`` and ``--help-<topic>`` (needs the layout)."""
         if not self.add_help or not hasattr(self.parser, "add_argument"):
             return
@@ -425,7 +450,7 @@ class ParserNode(Node):
         if self.help_color_enabled():
             renderer.colorizer = help_document_colorizer
         self.help_renderer = renderer
-        self._install_help_flags()
+        self._install_help_long_flags()
         self.parser.clak_help_renderer = renderer
         self.parser.parse_intermixed = self.query_cfg_parents(
             "parse_intermixed", default=True
@@ -462,9 +487,19 @@ class ParserNode(Node):
     # Argument management
     # ========================
 
-    def _skip_argument_names(self) -> set:
+    def _skip_argument_names(self) -> frozenset[str]:
         """Names of class Argument attrs to omit (view mixins override)."""
-        return set()
+        return frozenset()
+
+    def _apply_env_prefixes(self) -> None:
+        """Make ``Meta.env_prefixes`` the process-wide default (root node only)."""
+        wanted = normalize_prefixes(
+            self.query_cfg_parents("env_prefixes", default=None)
+        )
+        if wanted != default_prefixes():
+            set_default_prefixes(wanted)
+            # Settings cached under other prefixes are stale.
+            ClakSettings.set_current(None)
 
     def _prepare_argument(self, key: str, arg: Argument) -> Argument:
         """Hook to adjust an argument before attach (view mixins override)."""
@@ -476,7 +511,7 @@ class ParserNode(Node):
         This method:
         1. Collects arguments from meta__arguments_dict
         2. Collects arguments defined as class attributes
-        3. Adds internal arguments like __cli_self__
+        3. Records this node as the ``__cli_self__`` default (the parsed leaf)
         4. Creates all argument parser entries
         5. Copies ancestor flags onto this parser when inherit is on
         """
@@ -486,8 +521,9 @@ class ParserNode(Node):
             arguments, Argument, skip=self._skip_argument_names()
         )
 
-        # Add __cli_self__ argument
-        arguments["__cli_self__"] = Argument(help=argparse.SUPPRESS, default=self)
+        # A parser default, not an Argument: an Argument would register a
+        # hidden ``--__cli_self__`` flag that argv could set.
+        self.parser.set_defaults(__cli_self__=self)
 
         ancestor_dests, ancestor_strings = self._ancestor_flag_index()
         local_flags: dict[str, Argument] = {}
@@ -526,7 +562,7 @@ class ParserNode(Node):
 
     def _iter_ancestor_flags(self):
         """``(dest, Argument)`` flags defined locally on ancestors, closest first."""
-        node = self.parent
+        node: Any = self.parent
         while node:
             yield from node.local_flag_arguments.items()
             node = node.parent
@@ -699,9 +735,7 @@ class ParserNode(Node):
     def _collect_cli_hooks(self) -> dict:
         """Bound ``cli_hook__*`` methods on this instance (once at build)."""
         hooks = {}
-        for name in dir(self):
-            if not name.startswith(CLI_HOOK_PREFIX):
-                continue
+        for name in _hook_names(type(self)):
             fn = getattr(self, name, None)
             if callable(fn):
                 hooks[name] = fn

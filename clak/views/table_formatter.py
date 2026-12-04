@@ -19,6 +19,7 @@ from clak._optional import optional
 from clak.common import replace_tabs
 from clak.runtime.settings import ClakSettings, view_colors_enabled
 from clak.views.base import (
+    DEFAULT_FORMAT,
     DEFAULT_WIDTH_MODE,
     DEFAULT_WRAP_MODE,
     OUTPUT_FORMATS,
@@ -26,14 +27,14 @@ from clak.views.base import (
     strip_ansi,
 )
 from clak.views.columns import (
-    default_sort_columns,
+    DEFAULT_SORT_MODE,
     normalize_wrap,
     normalize_wrap_min,
     resolve_column_index,
     resolve_column_keys,
     sort_table_rows,
 )
-from clak.views.serialize import dump, dump_csv, dump_yaml
+from clak.views.serialize import check_format, dump, dump_csv, dump_yaml
 
 
 def _new_table(colors=None):
@@ -60,10 +61,7 @@ def _new_table(colors=None):
 
 def format_structured(rows, headers, fmt):
     """Render tabular rows as yaml, json, or csv (newline-terminated)."""
-    if fmt not in OUTPUT_FORMATS - {"view"}:
-        raise ValueError(
-            f"Unsupported format {fmt!r}, choose one of: {sorted(OUTPUT_FORMATS)}"
-        )
+    check_format(fmt, OUTPUT_FORMATS - {DEFAULT_FORMAT}, OUTPUT_FORMATS)
     if fmt == "csv":
         return dump_csv(rows, headers)
     return dump([dict(zip(headers, row)) for row in rows], fmt) + "\n"
@@ -186,21 +184,39 @@ def _pin_column_widths(field_names, natural_widths, widths, wrap_fields):
     return min_width, max_width
 
 
+def _measure_natural_widths(table):
+    """Natural column widths, without stringifying every row (one pass)."""
+    options = table._get_options({})
+    table._compute_widths(table._format_rows(table._get_rows(options)), options)
+    return list(table._widths)
+
+
+def _border_width(table):
+    """Visible width of the table border, from a one-row render.
+
+    Only valid once every column width is pinned (min/max), so the single
+    row cannot change the layout.
+    """
+    first_line = table.get_string(start=0, end=1).partition("\n")[0]
+    return len(strip_ansi(first_line))
+
+
 def _apply_column_wrap(table, mode, term_width, wrap_fields, wrap_min):
     """Fit table by shrinking wrap columns in order, then dumping leftover."""
     if not table.field_names or not wrap_fields:
         return
 
-    measured = table.get_string()
-    natural_widths = list(table._widths)
+    natural_widths = _measure_natural_widths(table)
     if not natural_widths:
         return
 
-    plain = strip_ansi(measured)
-    border_line = plain.splitlines()[0] if plain else ""
-    natural_border = len(border_line)
+    # A one-row render, pinned to the natural widths, has the full border.
+    original_min_width = table._min_width
+    table._min_width = dict(zip(table.field_names, natural_widths))
+    natural_border = _border_width(table)
 
     if mode == "fit" and natural_border <= term_width:
+        table._min_width = original_min_width
         return
 
     widths = dict(zip(table.field_names, natural_widths))
@@ -229,9 +245,7 @@ def _apply_column_wrap(table, mode, term_width, wrap_fields, wrap_min):
     if mode != "terminal":
         return
 
-    rendered = strip_ansi(table.get_string())
-    border_line = rendered.splitlines()[0] if rendered else ""
-    delta = term_width - len(border_line)
+    delta = term_width - _border_width(table)
     if delta <= 0:
         return
     first = wrap_fields[0]
@@ -242,19 +256,22 @@ def _apply_column_wrap(table, mode, term_width, wrap_fields, wrap_min):
     table._max_width = max_width
 
 
+_TABLE_DEFAULTS = {
+    "columns": None,
+    "format": DEFAULT_FORMAT,
+    "sort_columns": None,
+    "sort_mode": DEFAULT_SORT_MODE,
+    "width": DEFAULT_WIDTH_MODE,
+    "wrap": DEFAULT_WRAP_MODE,
+    "wrap_min": None,
+    "yaml_cells": True,
+}
+
+
 class _TableFormatter(ABC):
     "Table view"
 
-    view_options = {
-        "columns": None,
-        "format": "view",
-        "sort_columns": None,
-        "sort_mode": "asc",
-        "width": DEFAULT_WIDTH_MODE,
-        "wrap": "last",
-        "wrap_min": None,
-        "yaml_cells": True,
-    }
+    view_options = dict(_TABLE_DEFAULTS)
 
     def __init__(self, data=None, columns=None, **view_options):
 
@@ -285,11 +302,11 @@ class _TableFormatter(ABC):
         _view_options = dict(self.view_options)
         _view_options.update(view_options)
 
-        fmt = _view_options.pop("format", "view") or "view"
+        fmt = _view_options.pop("format", DEFAULT_FORMAT) or DEFAULT_FORMAT
         sort_columns = _view_options.pop("sort_columns", None)
-        sort_mode = _view_options.pop("sort_mode", "asc") or "asc"
+        sort_mode = _view_options.pop("sort_mode", None)
         width = _view_options.pop("width", DEFAULT_WIDTH_MODE)
-        wrap = _view_options.pop("wrap", "last")
+        wrap = _view_options.pop("wrap", DEFAULT_WRAP_MODE)
         wrap_min = _view_options.pop("wrap_min", None)
         term_width = _view_options.pop("term_width", None)
         stdout_tty = _view_options.pop("stdout_tty", None)
@@ -302,13 +319,8 @@ class _TableFormatter(ABC):
         )
         self.validate_table_data(data_table)
 
-        if sort_columns is None and headers:  # [] = keep the input order
-            sort_columns = default_sort_columns(headers)
-
-        if sort_columns:
-            data_table = sort_table_rows(
-                data_table, headers, sort_columns, sort_mode=sort_mode
-            )
+        # None = default (first column), [] = keep the input order
+        data_table = sort_table_rows(data_table, headers, sort_columns, sort_mode)
 
         if fmt != "view":
             return format_structured(data_table, headers, fmt)
@@ -385,18 +397,7 @@ def _plain(value):
 class TableShowFormatter(_TableFormatter):
     "Table show item"
 
-    view_options = {
-        "add_index": True,
-        "columns": None,
-        "remove_tabs": True,
-        "format": "view",
-        "sort_columns": None,
-        "sort_mode": "asc",
-        "width": DEFAULT_WIDTH_MODE,
-        "wrap": "last",
-        "wrap_min": None,
-        "yaml_cells": True,
-    }
+    view_options = {**_TABLE_DEFAULTS, "add_index": True, "remove_tabs": True}
 
     def process_table(
         self,
@@ -418,10 +419,7 @@ class TableShowFormatter(_TableFormatter):
             choices = list(range(len(data)))
             index_name = "Index"
 
-        if columns is None:
-            columns = choices
-        else:
-            columns = resolve_column_keys(columns, choices)
+        columns = choices if columns is None else resolve_column_keys(columns, choices)
 
         if not isinstance(add_index, bool):
             raise TypeError(f"add_index must be a bool, got {type(add_index).__name__}")
@@ -455,21 +453,56 @@ class TableShowFormatter(_TableFormatter):
         return ret, columns
 
 
+def _explode_item(key, value):
+    """Turn a mapping value into a row source (objects expose ``__dict__``)."""
+    if isinstance(value, Mapping):
+        return value
+    if hasattr(value, "__dict__"):
+        return value.__dict__
+    return {"Key": key, "Value": value}
+
+
+def _field(item, name):
+    "Cell source: *name* of a mapping or sequence item, ``-`` when missing."
+    if isinstance(item, Mapping):
+        return item.get(name, "-")
+    try:
+        return item[name]
+    except (IndexError, KeyError, TypeError):
+        return "-"
+
+
+class _ColumnResolver:
+    "Resolve requested columns once, against the first expanded item."
+
+    def __init__(self, columns):
+        self.columns = columns
+        self._resolved = False
+
+    def resolve(self, item):
+        if not self._resolved:
+            self._resolved = True
+            if isinstance(item, Mapping):
+                available = list(item.keys())
+            else:
+                available = list(range(len(item)))
+            if self.columns is None:
+                self.columns = available
+            else:
+                self.columns = resolve_column_keys(
+                    self.columns, available, strict_names=False
+                )
+        return self.columns
+
+
 class TableListFormatter(_TableFormatter):
     "Table list items"
 
     view_options = {
+        **_TABLE_DEFAULTS,
         "add_index": None,
-        "columns": None,
         "expand_keys": True,
         "remove_tabs": True,
-        "format": "view",
-        "sort_columns": None,
-        "sort_mode": "asc",
-        "width": DEFAULT_WIDTH_MODE,
-        "wrap": "last",
-        "wrap_min": None,
-        "yaml_cells": True,
     }
 
     def process_table(
@@ -491,78 +524,33 @@ class TableListFormatter(_TableFormatter):
                 f"Cannot specify columns when expand_keys is False: {columns}"
             )
 
-        ret = []
-        columns_resolved = False
-
-        def _process_expanded_item(idx, item, columns):
-            row = [idx] if add_index else []
-
-            for field in columns:
-                if isinstance(item, Mapping):
-                    value = item.get(field, "-")
-                else:
-                    try:
-                        value = item[field]
-                    except (IndexError, KeyError, TypeError):
-                        value = "-"
-                if remove_tabs is not False:
-                    value = replace_tabs(value, remove_tabs)
-                row.append(yaml_cell(value) if yaml_cells else value)
-            ret.append(row)
-
-        def _resolve_item_columns(item, cols):
-            nonlocal columns_resolved
-            if columns_resolved:
-                return cols
-            if isinstance(item, Mapping):
-                available = list(item.keys())
-            else:
-                available = list(range(0, len(item)))
-            columns_resolved = True
-            if cols is None:
-                return available
-            return resolve_column_keys(cols, available, strict_names=False)
-
-        _default_columns = ["Key", "Value"]
         if isinstance(data, Mapping):
-            for idx, value in data.items():
-                if not expand_keys:
-                    ret.append([idx, yaml_cell(value) if yaml_cells else value])
-                else:
-                    if not isinstance(value, Mapping):
-                        if hasattr(value, "__dict__"):
-                            # Automatically explode object with __dict__ method
-                            value = value.__dict__
-                        else:
-                            value = {
-                                "Key": idx,
-                                "Value": value,
-                            }
-
-                    columns = _resolve_item_columns(value, columns)
-                    _process_expanded_item(idx, value, columns)
-
-            if expand_keys and add_index and columns is not None:
-                columns = ["Index"] + list(columns)
-
+            items, explode = data.items(), True
         elif isinstance(data, Sequence):
-            for idx, value in enumerate(data):
-                if remove_tabs is not False:
-                    value = replace_tabs(value, remove_tabs)
-                if not expand_keys:
-                    # Whole item is one cell; expanded items are yamlified per field
-                    ret.append([idx, yaml_cell(value) if yaml_cells else value])
-                else:
-                    columns = _resolve_item_columns(value, columns)
-                    _process_expanded_item(idx, value, columns)
-
-            if expand_keys and add_index and columns is not None:
-                columns = ["Index"] + list(columns)
-
+            items, explode = enumerate(data), False
         else:
             raise ValueError(
                 f"Data must be a list of dictionaries or lists, got {type(data)}"
             )
 
-        out = (ret, columns or _default_columns)
-        return out
+        def cell(value):
+            if remove_tabs is not False:
+                value = replace_tabs(value, remove_tabs)
+            return yaml_cell(value) if yaml_cells else value
+
+        resolver = _ColumnResolver(columns)
+        rows = []
+        for idx, value in items:
+            if not expand_keys:
+                rows.append([idx, cell(value)])  # whole item is one cell
+                continue
+            if explode:
+                value = _explode_item(idx, value)
+            row = [idx] if add_index else []
+            row.extend(cell(_field(value, name)) for name in resolver.resolve(value))
+            rows.append(row)
+
+        columns = resolver.columns
+        if expand_keys and add_index and columns is not None:
+            columns = ["Index", *columns]
+        return rows, columns or ["Key", "Value"]

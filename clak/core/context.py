@@ -3,7 +3,7 @@
 from dataclasses import dataclass, field
 from typing import Any
 
-from clak.common import ObjectNamespace
+from clak.common import UI_SETTINGS_KEY, ObjectNamespace
 
 
 class CliArgs(ObjectNamespace):
@@ -21,7 +21,9 @@ class ClakContext(ObjectNamespace):
     """
 
     # Each field is declared once; ``__dict__`` keys (and thus ``as_kwargs``)
-    # are exactly these names plus lazily cached ``facts``.
+    # are exactly these names plus lazily cached ``facts``. Mixin-owned fields
+    # (set by their hooks, ``None``/empty otherwise) are declared at the end so
+    # they are part of the contract and always reach ``cli_group(**kwargs)``.
     registry: dict
     name: str
     app_name: str
@@ -44,6 +46,11 @@ class ClakContext(ObjectNamespace):
     cli_last: bool = False
     cli_hooks: dict = field(default_factory=dict)
     cli_index: int = 0
+    # Published by mixins (also under ``ctx.plugins``), see ``clak.comp``.
+    work_dir: str | None = None  # WorkDirMixin
+    config: dict | None = None  # XDGConfFileMixin, else None
+    interactive: bool | None = None  # RuntimeOptMixin
+    assume_yes: bool | None = None  # RuntimeOptMixin
 
     def __post_init__(self):
         # Copy so callers' dicts are never shared with the context.
@@ -80,7 +87,7 @@ class ClakContext(ObjectNamespace):
     @property
     def ui_settings(self) -> dict:
         """Copy of UI settings (also in ``ctx.plugins['ui_settings']``)."""
-        return dict(self.plugins.get("ui_settings") or {})
+        return dict(self.plugins.get(UI_SETTINGS_KEY) or {})
 
     def as_kwargs(self) -> dict:
         """Context fields as a dict (same keys as ``__dict__``)."""

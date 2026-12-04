@@ -1,6 +1,8 @@
+---
 nav:
   - Home: index.md
   - guides
   - documentations
   - references
+  - api
   - about

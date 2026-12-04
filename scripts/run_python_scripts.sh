@@ -1,31 +1,49 @@
 #!/bin/bash
-# Run all python files in a specific directory
-
+# Run all python files in a specific directory, in parallel
 
 set -eu -o pipefail
 
 run_python_files ()
 {
-  local failed=0
-  local list=""
-
   local src_dir="$1"
   local pattern="${2:-*.py}"
+  local jobs="${JOBS:-$(nproc)}"
+  local out_dir
+  out_dir=$(mktemp -d)
+  trap 'rm -rf "$out_dir"' RETURN
 
-  # Loop over each files
-  for i in "$src_dir"/$pattern; do
-    echo -e "\n=========================="
-    echo -e "Run $i"
-    if python "$i" ; then
-      echo "OK: Passed $i"
+  export out_dir
+  # shellcheck disable=SC2016
+  run_one() {
+    local f="$1"
+    if python "$f" >"$out_dir/$(basename "$f").log" 2>&1; then
+      echo "OK" >"$out_dir/$(basename "$f").status"
     else
-      echo "KO: Failed $i"
-      failed=$(( failed + 1))
-      list="${list} $i"
+      echo "KO" >"$out_dir/$(basename "$f").status"
+    fi
+  }
+  export -f run_one
+
+  # shellcheck disable=SC2016
+  find "$src_dir" -maxdepth 1 -name "$pattern" -print0 | sort -z \
+    | xargs -0 -P "$jobs" -I{} bash -c 'run_one "$1"' _ {}
+
+  # Report in a stable order
+  local failed=0 list="" f name
+  for f in "$src_dir"/$pattern; do
+    name=$(basename "$f")
+    echo -e "\n=========================="
+    echo "Run $f"
+    cat "$out_dir/$name.log"
+    if [[ "$(cat "$out_dir/$name.status")" == "OK" ]]; then
+      echo "OK: Passed $f"
+    else
+      echo "KO: Failed $f"
+      failed=$(( failed + 1 ))
+      list="${list} $f"
     fi
   done
 
-  # Report errors
   if [[ "$failed" -ne 0 ]]; then
     echo -e "\n=========================="
     echo "KO: FAILED $failed times: $list"

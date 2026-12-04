@@ -7,27 +7,36 @@ order, from ``self._<name>``, ``self.Meta.<name>`` then ``self.meta__<name>``.
 import copy
 from typing import Any
 
+from clak.common import UNSET, Sentinel
 from clak.exception import ConfigurationError, MissingMetaError
 
-__all__ = ["NOT_SET", "Node"]
+__all__ = ["NOT_SET", "Node", "query_cfg"]
 
 
-class _NotSet:
-    """Falsy marker for "no value", distinct from ``None``."""
-
-    __slots__ = ()
-
-    def __repr__(self):
-        return "<NOT_SET>"
-
-    __str__ = __repr__
-
-    def __bool__(self):
-        return False
+NOT_SET = Sentinel("<NOT_SET>")  # falsy "no value" marker, distinct from None
 
 
-NOT_SET = _NotSet()
-_REQUIRED = object()  # "no default given": raise instead of returning one
+def query_cfg(obj, name, default=UNSET):
+    """Read setting *name* on *obj* (a node or a node class), no parent walk.
+
+    Lookup: ``_<name>``, ``Meta.<name>``, ``meta__<name>``, then *default*.
+    Dict/list values are copied. Raises ``IndexError`` when nothing matches.
+    """
+    out = getattr(obj, f"_{name}", NOT_SET)
+    if out is NOT_SET:
+        out = getattr(getattr(obj, "Meta", None), name, NOT_SET)
+    if out is NOT_SET:
+        out = getattr(obj, f"meta__{name}", NOT_SET)
+    if out is NOT_SET:
+        if default is UNSET:
+            raise IndexError(
+                f"Setting '{name}' has not been declared before being used in '{obj!r}'"
+            )
+        return default
+
+    if isinstance(out, (dict, list)):
+        out = copy.copy(out)
+    return out
 
 
 class Node:
@@ -65,7 +74,7 @@ class Node:
         return ".".join(getattr(x, attr, None) or "" for x in self.get_hierarchy())
 
     def query_cfg_parents(
-        self, name: str, default: Any = _REQUIRED, include_self: bool = True
+        self, name: str, default: Any = UNSET, include_self: bool = True
     ) -> Any:
         """Query a setting from this node (or its parent) up to the root.
 
@@ -81,7 +90,7 @@ class Node:
         declare_attr = f"meta__config__{name}"
         node = self if include_self else self.parent
         if node is None:
-            if default is not _REQUIRED:
+            if default is not UNSET:
                 return default
             raise ConfigurationError(self._not_declared_msg(name))
 
@@ -103,32 +112,17 @@ class Node:
                 f"Missing '{declare_attr}', "
                 f"this option has not been declared in any parents of {self!r}"
             )
-        if default is _REQUIRED:
+        if default is UNSET:
             raise ConfigurationError(self._not_declared_msg(name))
         return default
 
     def _not_declared_msg(self, name: str) -> str:
         return f"Setting '{name}' has not been declared in hierarchy of '{self!r}'"
 
-    def query_cfg_inst(self, name, default=_REQUIRED):
+    def query_cfg_inst(self, name, default=UNSET):
         """Query a setting on this node only (dict/list values are copied).
 
         Lookup: ``self._<name>``, ``self.Meta.<name>``, ``self.meta__<name>``,
         then *default*. Raises ``IndexError`` when nothing matches.
         """
-        out = getattr(self, f"_{name}", NOT_SET)
-        if out is NOT_SET:
-            out = getattr(getattr(self, "Meta", None), name, NOT_SET)
-        if out is NOT_SET:
-            out = getattr(self, f"meta__{name}", NOT_SET)
-        if out is NOT_SET:
-            if default is _REQUIRED:
-                raise IndexError(
-                    f"Setting '{name}' has not been declared before being used"
-                    f" in '{self!r}'"
-                )
-            return default
-
-        if isinstance(out, (dict, list)):
-            out = copy.copy(out)
-        return out
+        return query_cfg(self, name, default)

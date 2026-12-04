@@ -155,3 +155,29 @@ def test_cli_parent_is_parent_of_visited_node():
     assert seen["root"] is None
     assert seen["grp"] is not None and seen["grp"].parent is None
     assert seen["leaf"] is not None and seen["leaf"] is not seen["grp"]
+
+
+def test_plain_command_does_not_import_views():
+    """A command without a view must not pull in the clak.views package."""
+    import subprocess
+    import sys
+    import textwrap
+
+    code = textwrap.dedent(
+        """
+        import sys
+        from clak import Parser
+
+        class App(Parser):
+            def cli_run(self, **_):
+                return {"a": 1}
+
+        sys.argv = ["app"]
+        App()
+        print("clak.views.base" in sys.modules)
+        """
+    )
+    out = subprocess.run(
+        [sys.executable, "-c", code], capture_output=True, text=True, check=True
+    )
+    assert out.stdout.strip() == "False"

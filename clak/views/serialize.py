@@ -15,6 +15,20 @@ from clak._optional import require
 STRUCTURED_FORMATS = frozenset({"json", "yaml"})
 
 
+def unsupported_format(fmt, choices) -> ValueError:
+    """The error for a format outside *choices*."""
+    return ValueError(f"Unsupported format {fmt!r}, choose one of: {sorted(choices)}")
+
+
+def check_format(fmt, allowed, choices=None) -> None:
+    """Raise ``ValueError`` unless *fmt* is in *allowed*.
+
+    The message lists *choices* (default: *allowed*).
+    """
+    if fmt not in allowed:
+        raise unsupported_format(fmt, allowed if choices is None else choices)
+
+
 def require_yaml():
     """Import PyYAML or raise ClakUserError with the config extra hint."""
     return require("yaml", "YAML output")
@@ -25,6 +39,31 @@ def dump_json(obj, *, compact: bool = False) -> str:
     return json.dumps(obj, indent=None if compact else 2, default=str)
 
 
+_NO_ALIAS_DUMPERS: dict = {}
+
+
+def _safe_dumper(yaml, anchors: bool):
+    """Safe dumper class; the no-anchor variant is built once, not per call.
+
+    The pure-Python ``SafeDumper`` is kept on purpose: libyaml's
+    ``CSafeDumper`` is faster but escapes non-BMP characters (emoji) and drops
+    the ``...`` end marker of top-level scalars, so its output differs.
+    """
+    base = yaml.SafeDumper
+    if anchors:
+        return base
+    dumper = _NO_ALIAS_DUMPERS.get(base)
+    if dumper is None:
+
+        class _NoAliasDumper(base):
+            def ignore_aliases(self, _data):
+                """Always expand shared references."""
+                return True
+
+        dumper = _NO_ALIAS_DUMPERS[base] = _NoAliasDumper
+    return dumper
+
+
 def dump_yaml(obj, *, anchors: bool = True, yaml=None, **kwargs) -> str:
     """Block-style YAML text in insertion order (safe dumper).
 
@@ -32,15 +71,7 @@ def dump_yaml(obj, *, anchors: bool = True, yaml=None, **kwargs) -> str:
     ``&anchor`` / ``*alias``. Extra *kwargs* go to ``yaml.dump``.
     """
     yaml = yaml or require_yaml()
-    dumper = yaml.SafeDumper
-    if not anchors:
-
-        class _NoAliasDumper(yaml.SafeDumper):
-            def ignore_aliases(self, _data):
-                """Always expand shared references."""
-                return True
-
-        dumper = _NoAliasDumper
+    dumper = _safe_dumper(yaml, anchors)
     text = yaml.dump(
         obj, Dumper=dumper, sort_keys=False, default_flow_style=False, **kwargs
     )
@@ -53,9 +84,7 @@ def dump(obj, fmt: str, **kwargs) -> str:
         return dump_json(obj, **kwargs)
     if fmt == "yaml":
         return dump_yaml(obj, **kwargs)
-    raise ValueError(
-        f"Unsupported format {fmt!r}, choose one of: {sorted(STRUCTURED_FORMATS)}"
-    )
+    raise unsupported_format(fmt, STRUCTURED_FORMATS)
 
 
 def dump_csv(rows, headers) -> str:

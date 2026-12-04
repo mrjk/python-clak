@@ -41,7 +41,6 @@ pip install mrjk.clak
 # optional: mrjk.clak[config]  (PyYAML for YAML config / --format yaml)
 # optional: mrjk.clak[markdown]  (rich for MarkdownView)
 # optional: mrjk.clak[rst]  (docutils for RstView)
-# optional: mrjk.clak[api]  (fastapi + uvicorn, experimental HTTP API mixins)
 
 ## Minimal app
 
@@ -118,7 +117,6 @@ class Meta:
 | -v logging + self.logger | LoggingOptMixin |
 | XDG paths + load config file | XDGConfFileMixin (--conf-file → ctx.config); XDGDataDirMixin / XDGCacheDirMixin / XDGLogDirMixin (one flag each) |
 | --interactive / --no-input / -y; -W/--work-dir | RuntimeOptMixin; WorkDirMixin |
-| Serve commands over HTTP (experimental) | ApiServerMixin / ApiEndpointMixin / ApiServeCmd |
 | Emit shell completion script | CompCmdRender as a Command |
 | TTY / size / color on ctx | ctx.runtime (core); optional ctx.facts (host/user/distro); ctx.settings (CLAK_* flags) |
 

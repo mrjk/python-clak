@@ -71,67 +71,78 @@ class Dispatcher:
 
         Args:
             args: Arguments to parse
+            trace: Log the traceback of any error before handling it
             **_: Unused keyword arguments
         """
-        node = self.node
-
         apply_debug_logging()
         settings = ClakSettings.current()
 
-        error = None
+        parsed, error = self._parse(args)
+        if error is None:
+            trace = bool(parsed.get(TRACE_DEST, trace)) or settings.debug
+            try:
+                return self._execute_and_render(parsed, settings)
+            except (Exception, KeyboardInterrupt) as err:
+                # KeyboardInterrupt is handled by clean_terminate (rc 130)
+                error = err
+        elif TRACE_FLAG in self._raw_argv(args):
+            trace = True
+
+        self._terminate(error, trace)
+        return None  # unreachable: _terminate always exits
+
+    @staticmethod
+    def _raw_argv(args: Any) -> list:
+        "Raw argv, used to sniff flags when parsing failed."
+        return args if isinstance(args, list) else sys.argv[1:]
+
+    def _parse(self, args: Any) -> tuple[dict[str, Any], BaseException | None]:
+        "Parse *args* into a dict, or return the parse error."
         try:
             parsed = self.parse_args(args)
-            args = parsed if isinstance(parsed, dict) else parsed.__dict__
         except argparse.ArgumentError as err:
-            # Parsing failed: args dict is unavailable, so sniff raw argv
-            raw = args if isinstance(args, list) else sys.argv[1:]
-            if isinstance(raw, list) and TRACE_FLAG in raw:
-                trace = True
-            error = exception.ClakParseError(
+            return {}, exception.ClakParseError(
                 format_argument_error(err),
                 parser=getattr(err, "clak_parser", None),
             )
         except KeyboardInterrupt as err:
-            error = err
+            return {}, err
+        return (parsed if isinstance(parsed, dict) else parsed.__dict__), None
 
-        if not error:
-            if not isinstance(args, dict):
-                raise TypeError(
-                    f"Parsed args must be a dict, got {type(args).__name__}"
-                )
+    def _execute_and_render(self, args: dict[str, Any], settings: ClakSettings) -> Any:
+        "Run the command hierarchy, then render the result with the leaf's view."
+        # Leaf command (may carry Meta.cli_view / view mixins on nested cmds)
+        cli_leaf = args.get("__cli_self__", self.node)
 
-            # Check for trace mode
-            if TRACE_DEST in args:
-                trace = args[TRACE_DEST]
-            if settings.debug:
-                trace = True
+        # Pipe breaks during print hit clean_terminate
+        data = self.cli_execute(args=args, settings=settings)
 
-            # Leaf command (may carry Meta.cli_view / view mixins on nested cmds)
-            cli_leaf = args.get("__cli_self__", node)
+        # A ClakView result or Meta.cli_view needs clak.views.base, so with
+        # the module not loaded and no cli_view set, nothing can render: skip
+        # the import (about 20 ms of prettytable/formatters on a plain command).
+        if (
+            "clak.views.base" not in sys.modules
+            and cli_leaf.query_cfg_parents("cli_view", default=None) is None
+        ):
+            return data
 
-            # Run app command + view render (pipe breaks during print hit clean_terminate)
-            try:
-                data = self.cli_execute(args=args, settings=settings)
+        # Imported here: core does not depend on views at import time.
+        from clak.views.base import render_result
 
-                # Imported here: core does not depend on views at import time.
-                from clak.views.base import render_result
+        view_settings = self.ctx.view_settings if self.ctx is not None else {}
+        render_result(data, cli_leaf, view_settings)
+        return data
 
-                assert self.ctx is not None  # set by cli_execute
-                render_result(data, cli_leaf, self.ctx.view_settings)
-
-                return data
-
-            except (Exception, KeyboardInterrupt) as err:
-                # KeyboardInterrupt is handled by clean_terminate (rc 130)
-                error = err
-
-        if trace is True:
+    def _terminate(self, error: BaseException, trace: bool) -> None:
+        "Report *error* and exit; never returns."
+        if trace:
             logger.error("".join(traceback.format_exception(error)))
 
-        known_exceptions = node.query_cfg_parents("known_exceptions", default=[])
-        node.clean_terminate(error, known_exceptions)
+        known_exceptions = self.node.query_cfg_parents("known_exceptions", default=[])
+        self.node.clean_terminate(error, known_exceptions)
 
-        if trace is False:
+        # Not a known error: always show the traceback, then report a bug.
+        if not trace:
             logger.error("".join(traceback.format_exception(error)))
         logger.critical(
             "Uncaught error %s; this may be a bug! Please report to the developer.",

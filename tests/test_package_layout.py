@@ -92,7 +92,7 @@ def test_optional_components_are_imported_lazily():
 
     code = (
         "import sys, clak\n"
-        "heavy = [m for m in ('clak.comp.api', 'clak.comp.logging', 'logging.config')"
+        "heavy = [m for m in ('clak.comp.logging', 'logging.config')"
         " if m in sys.modules]\n"
         "assert not heavy, heavy\n"
         "assert clak.LoggingOptMixin.__module__ == 'clak.comp.logging'\n"

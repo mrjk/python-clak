@@ -1,5 +1,6 @@
+---
 title: Architecture
 nav:
   - Overview: list.md
   - Records:
-      - ...
+      - "0*.md"

@@ -1,0 +1,19 @@
+---
+title: API
+nav:
+
+  - Module:
+      - Clak: module.md
+      - Parser: parser.md
+      - Nodes: nodes.md
+  - Components:
+      - Overview: plugins.md
+      - Plugins:
+          - Views: plugin_views.md
+      - Extensions:
+          - Help: plugin_help.md
+          - Logging: plugin_logging.md
+          - Completion: plugin_complete.md
+          - Config: plugin_config.md
+  - Lib:
+      - UI: ui.md

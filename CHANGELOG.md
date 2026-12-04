@@ -1,5 +1,48 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- `clak.runtime.envvars`: env vars are declared once (`declare`, `EnvVar`) and
+  resolved with configurable prefixes. `Meta.env_prefixes` (default
+  `("CLAK",)`) lets an app read `MYAPP_*`, `CLAK_*` or both, by priority.
+  See `documentations/environment.md`.
+- `InspectMixin` (alias `ClakInspect`): `--cli-inspect[=env|mixins|tree|runtime|all]`.
+- Views: `ClakView.to_data()` / `to_data_view()` export plain data for
+  machines; `--format json|yaml` and composite envelopes use it.
+
+### Changed
+
+- `ClakContext` now declares `work_dir`, `config`, `interactive` and
+  `assume_yes` (default `None`). They are always present in
+  `ctx.as_kwargs()`, so every `cli_group(**kwargs)` receives them.
+- `clak.comp.logging.get_app_logger` is renamed `configure_logging` (it
+  returns nothing); `LOG_SUFFIX_FLAT` / `LOG_SUFFIX_NESTED` name the
+  `"==FLAT=="` / `"==NESTED=="` values.
+- `TableListFormatter` strips tabs the same way for dicts and lists, also
+  with `expand_keys=False`.
+- Removed the unused `format_show_payload` / `format_list_payload`.
+
+### Removed
+
+- The experimental HTTP API added in v0.7.0a2 (`ApiServerMixin`,
+  `ApiEndpointMixin`, `ApiServeCmd`, the `Api*Mixin` method mixins, the `api`
+  extra) is removed. It was not mature enough to ship.
+
+### Fixed
+
+- `ChoicePrompt` no longer raises `AttributeError` when answered with an
+  empty line and a default (it read a `dangerous` flag only `ConfirmPrompt` has).
+- `Command(X, help_flags=False)` no longer crashes with `TypeError`: the
+  Clak-only `help_flags` kwarg is no longer passed to argparse.
+- The internal `__cli_self__` is now a parser default instead of a hidden
+  `--__cli_self__` flag, so argv can no longer replace the
+  dispatched command and crash dispatch.
+- `ctx.runtime.parent_exe` falls back to the parent's argv[0] when
+  `/proc/<pid>/exe` is missing or unreadable (e.g. macOS), so `from_shell`
+  works there; it used to hold the `/proc` path itself.
+
 ## v0.7.0a2 (2026-11-30)
 
 ### Fixed

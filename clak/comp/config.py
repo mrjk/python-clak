@@ -24,6 +24,7 @@ from typing import Any, Mapping
 
 from clak._optional import require
 from clak.common import ObjectNamespace
+from clak.comp._base import MixinBase
 from clak.core.descriptors import Argument, MetaSetting
 from clak.exception import ClakUserError
 
@@ -190,7 +191,7 @@ class WorkDirMixin:
 _XDG_PATH_FLAGS = frozenset({"conf_file", "data_dir", "cache_dir", "log_dir"})
 
 
-class _XDGPathMixin:
+class _XDGPathMixin(MixinBase):
     """Shared helpers for XDG path mixins.
 
     Each subclass declares one ``Argument`` named after a

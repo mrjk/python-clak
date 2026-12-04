@@ -13,12 +13,14 @@ import socket
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FuturesTimeout
 from functools import cached_property
-from typing import Any, Callable, TypeVar
+from typing import Callable, TypeVar
+
+from clak.common import UNSET, Sentinel
+from clak.runtime.envvars import declare, lookup
 
 logger = logging.getLogger("clak.facts")
 
 DEFAULT_FACTS_TIMEOUT = 30.0
-_UNSET: Any = object()
 T = TypeVar("T")
 
 try:
@@ -29,15 +31,25 @@ except ImportError:  # pragma: no cover - non-Unix
     grp = None
 
 
-def parse_facts_timeout(raw: str | None = _UNSET) -> float | None:
+ENV_FACTS_TIMEOUT = declare(
+    "FACTS_TIMEOUT",
+    "float",
+    default=30.0,
+    owner="runtime",
+    help="Seconds for blocking ctx.facts lookups; 0 skip, -1 no timeout.",
+)
+
+
+def parse_facts_timeout(raw: str | None | Sentinel = UNSET) -> float | None:
     """Return timeout seconds, or None for no timeout.
 
     Unset/empty -> 30s default.
     ``0`` -> 0 (skip blocking resolve).
     ``-1`` -> None (wait forever).
     """
-    if raw is _UNSET:
-        raw = os.environ.get("CLAK_FACTS_TIMEOUT")
+    if isinstance(raw, Sentinel):
+        found = lookup(ENV_FACTS_TIMEOUT)
+        raw = found[1] if found else None
     if raw is None or raw == "":
         return DEFAULT_FACTS_TIMEOUT
     try:
@@ -151,8 +163,8 @@ class FactsInfo:
 
     _CACHED = ("hostname", "_fqdn_domain", "distro", "identity", "running")
 
-    def __init__(self, timeout: float | None = _UNSET):
-        if timeout is _UNSET:
+    def __init__(self, timeout: float | None | Sentinel = UNSET):
+        if isinstance(timeout, Sentinel):
             timeout = parse_facts_timeout()
         self._timeout = None if timeout is not None and timeout < 0 else timeout
 
@@ -281,6 +293,6 @@ class FactsInfo:
         return f"FactsInfo(timeout={self._timeout!r})"
 
 
-def detect_facts(timeout: float | None = _UNSET) -> FactsInfo:
+def detect_facts(timeout: float | None | Sentinel = UNSET) -> FactsInfo:
     """Return a facts shell; field resolution stays lazy."""
     return FactsInfo(timeout=timeout)

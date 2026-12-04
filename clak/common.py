@@ -7,6 +7,35 @@ around handling docstring indentation and formatting.
 import inspect
 import os
 
+# Key of the UI settings in ``Context.plugins``.
+UI_SETTINGS_KEY = "ui_settings"
+
+
+class Sentinel:
+    """Falsy named placeholder for "no value" (``None`` stays a valid value)."""
+
+    __slots__ = ("name",)
+
+    def __init__(self, name):
+        self.name = name
+
+    def __repr__(self):
+        return self.name
+
+    __str__ = __repr__
+
+    def __bool__(self):
+        return False
+
+    def __copy__(self):
+        return self
+
+    def __deepcopy__(self, memo):
+        return self
+
+
+UNSET = Sentinel("UNSET")
+
 
 def replace_tabs(text, value=None):
     """Replace all tabs with spaces in a text string.

@@ -8,9 +8,9 @@ This module provides core component mixins for extending parser functionality:
 - XDGConfFileMixin: Adds --conf-file (XDG default) and config-file loading
 - XDGDataDirMixin / XDGCacheDirMixin / XDGLogDirMixin: Add one XDG path flag each
 - WorkDirMixin: Adds -W/--work-dir (changes the process working directory)
+- InspectMixin (ClakInspect): Adds --cli-inspect (env vars, mixins, tree, runtime)
 - LoggingOptMixin: Adds structured logging configuration
 - RuntimeOptMixin: Adds --interactive/--no-input/--yes runtime flags
-- ApiServerMixin / ApiEndpointMixin / ApiServeCmd: Serve commands over HTTP (extra: api)
 - LongHelpMixin: -h prints the short help, --help the full one
 - RichHelpMixin: Optional re-opt-in for Rich-colored --help after a parent opt-out
 - Show/List/Pprint/Raw/Markdown/Rst/Data/CompositeViewMixin: Auto CLI views + options
@@ -23,7 +23,6 @@ mixins provide XDG paths, config loading, and logging setup.
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from clak.comp.api import ApiEndpointMixin, ApiServeCmd, ApiServerMixin
     from clak.comp.completion import (
         CompCmdRender,
         CompRenderCmdMixin,
@@ -37,6 +36,7 @@ if TYPE_CHECKING:
         XDGLogDirMixin,
     )
     from clak.comp.help import LongHelpMixin, RichHelpMixin
+    from clak.comp.inspect import ClakInspect, InspectMixin
     from clak.comp.logging import LoggingOptMixin
     from clak.comp.runtime import RuntimeOptMixin
     from clak.comp.ui import set_ui_settings, ui_policy, ui_session
@@ -53,9 +53,6 @@ if TYPE_CHECKING:
 
 
 _LAZY_EXPORTS = {
-    "ApiEndpointMixin": "clak.comp.api",
-    "ApiServeCmd": "clak.comp.api",
-    "ApiServerMixin": "clak.comp.api",
     "CompCmdRender": "clak.comp.completion",
     "CompRenderCmdMixin": "clak.comp.completion",
     "CompRenderOptMixin": "clak.comp.completion",
@@ -66,6 +63,8 @@ _LAZY_EXPORTS = {
     "XDGLogDirMixin": "clak.comp.config",
     "LongHelpMixin": "clak.comp.help",
     "RichHelpMixin": "clak.comp.help",
+    "ClakInspect": "clak.comp.inspect",
+    "InspectMixin": "clak.comp.inspect",
     "LoggingOptMixin": "clak.comp.logging",
     "RuntimeOptMixin": "clak.comp.runtime",
     "set_ui_settings": "clak.comp.ui",

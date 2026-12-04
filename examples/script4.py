@@ -49,7 +49,7 @@ class AppCommand1(Parser):
     sub1 = Command(SubCommand1)
     sub2 = Command(SubCommand2)
 
-    def cli_run(self, force=None, name=None, **_):
+    def cli_run(self, name=None, **_):
         print(f"Run Command 1: Hello {name}")
 
 

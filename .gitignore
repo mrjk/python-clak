@@ -5,3 +5,7 @@ dist/*
 .vscode/*
 .venv/
 .venvs/
+
+# go-task checksum cache
+.task/
+mise.local.toml

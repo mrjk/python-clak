@@ -100,4 +100,4 @@ python hello.py --debug command2 --alias nick Alice
    [Completion](../documentations/completion.md),
    [Error handling](../documentations/exceptions.md).
 3. Browse the [feature overview](../about/features.md) or the
-   [API reference](../references/api/module.md).
+   [API reference](../api/module.md).

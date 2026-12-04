@@ -48,6 +48,7 @@ import logging
 from dataclasses import dataclass, field
 from typing import Any, Callable, Mapping
 
+from clak.comp._base import MixinBase
 from clak.core.descriptors import Argument, MetaSetting
 from clak.views import (
     DataView,
@@ -154,25 +155,19 @@ COLOR = _option(DataSettings, "color")
 ANCHORS = _option(DataSettings, "anchors")
 FORMAT_SCOPE = _option(CompositeSettings, "format_scope")
 
-# Every declared view option (``*_FORMAT`` share the ``format`` dest).
-VIEW_OPTIONS = (
-    WIDTH,
-    COLUMNS,
-    ADD_INDEX,
-    TABLE_FORMAT,
-    SORT_COLUMNS,
-    SORT_MODE,
-    WRAP,
-    YAML_CELLS,
-    EXPAND_KEYS,
-    LINE_LENGTH,
-    TEXT_FORMAT,
-    DATA_FORMAT,
-    COMPACT,
-    COLOR,
-    ANCHORS,
-    FORMAT_SCOPE,
-)
+# Every declared view option, derived from the settings classes
+# (``*_FORMAT`` share the ``format`` dest).
+VIEW_OPTIONS: tuple[ViewOption, ...] = ()
+for _cls in (
+    TableSettings,
+    ListSettings,
+    TextSettings,
+    MarkupSettings,
+    DataSettings,
+    CompositeSettings,
+):
+    VIEW_OPTIONS += tuple(o for o in options_of(_cls) if o not in VIEW_OPTIONS)
+del _cls
 # Every view option dest, across all mixins (used to filter Arguments).
 _ALL_VIEW_OPTION_NAMES = frozenset(opt.name for opt in VIEW_OPTIONS)
 
@@ -184,16 +179,16 @@ _SYNTAX_THEME_SETTING = MetaSetting(
 )
 
 
-class _ViewMixinBase:
+class _ViewMixinBase(MixinBase):
     """Shared view-mixin plumbing: option registry, hook, settings collection."""
+
+    # Read by ``docs/scripts/gen_mixin_docs.py`` (inherited by every view mixin).
+    __doc_meta__ = {"category": "views"}
 
     # Options added by this class (not inherited); see ``_view_option_map``.
     _view_options: tuple[ViewOption, ...] = ()
     # When True, ``Meta.view_syntax_theme`` feeds the ``theme`` setting.
     _uses_syntax_theme = False
-
-    # Provided by ``ParserNode`` (the concrete class these mixins combine with).
-    query_cfg_parents: Callable[..., Any]
 
     meta__config__view_cli_options = MetaSetting(
         help=(
@@ -330,6 +325,13 @@ class _ViewMixinBase:
         logger.debug("View settings for %s: %s", instance, settings)
 
 
+class _SyntaxThemeMixin(_ViewMixinBase):
+    """Views that highlight code: adds ``Meta.view_syntax_theme``."""
+
+    _uses_syntax_theme = True
+    meta__config__view_syntax_theme = _SYNTAX_THEME_SETTING
+
+
 class ClakViewOptMixin(_ViewMixinBase):
     """Layer 1: generic ClakView (no CLI flags)."""
 
@@ -337,16 +339,7 @@ class ClakViewOptMixin(_ViewMixinBase):
 class TableViewOptMixin(ClakViewOptMixin):
     """Layer 2: table view options shared by Show and List."""
 
-    _view_options = (
-        WIDTH,
-        COLUMNS,
-        ADD_INDEX,
-        TABLE_FORMAT,
-        SORT_COLUMNS,
-        SORT_MODE,
-        WRAP,
-        YAML_CELLS,
-    )
+    _view_settings_classes = (TableSettings,)
 
     meta__config__view_column_names = MetaSetting(
         help=(
@@ -389,7 +382,7 @@ class ListViewMixin(TableViewOptMixin):
 class TextLayoutOptMixin(ClakViewOptMixin):
     """Text wrap options shared by Raw, Pprint, Markdown, Rst, and Composite."""
 
-    _view_options = (LINE_LENGTH,)
+    _view_settings_classes = (TextSettings,)
 
 
 class PprintViewMixin(TextLayoutOptMixin):
@@ -404,7 +397,7 @@ class PprintViewMixin(TextLayoutOptMixin):
 class TextViewOptMixin(TextLayoutOptMixin):
     """Layer 2: text view options shared by Markdown and Rst."""
 
-    _view_options = (TEXT_FORMAT,)
+    _view_settings_classes = (MarkupSettings,)
 
 
 class RawViewMixin(TextLayoutOptMixin):
@@ -416,7 +409,7 @@ class RawViewMixin(TextLayoutOptMixin):
     view = RawView
 
 
-class MarkdownViewMixin(TextViewOptMixin):
+class MarkdownViewMixin(_SyntaxThemeMixin, TextViewOptMixin):
     """Auto-render command results with :class:`~clak.views.MarkdownView`.
 
     Adds ``--format`` (``view`` / ``raw``) and ``--line-length``.
@@ -424,9 +417,7 @@ class MarkdownViewMixin(TextViewOptMixin):
     ``ansi_dark``. Configure exposed flags with ``Meta.view_cli_options``.
     """
 
-    _uses_syntax_theme = True
     view = MarkdownView
-    meta__config__view_syntax_theme = _SYNTAX_THEME_SETTING
 
 
 class RstViewMixin(TextViewOptMixin):
@@ -439,7 +430,7 @@ class RstViewMixin(TextViewOptMixin):
     view = RstView
 
 
-class DataViewMixin(_ViewMixinBase):
+class DataViewMixin(_SyntaxThemeMixin):
     """Auto-render command results with :class:`~clak.views.DataView`.
 
     Adds ``--format`` (``json`` / ``yaml``), ``--compact`` / ``--no-compact``,
@@ -448,9 +439,7 @@ class DataViewMixin(_ViewMixinBase):
     ``ansi_dark``. Configure exposed flags with ``Meta.view_cli_options``.
     """
 
-    _uses_syntax_theme = True
     view = DataView
-    meta__config__view_syntax_theme = _SYNTAX_THEME_SETTING
 
 
 class CompositeViewMixin(TextLayoutOptMixin, TableViewOptMixin):

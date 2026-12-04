@@ -29,7 +29,6 @@ from clak import (
     RawViewMixin, MarkdownViewMixin, RstViewMixin, CompositeViewMixin,
     XDGConfFileMixin, XDGDataDirMixin, XDGCacheDirMixin, XDGLogDirMixin,
     WorkDirMixin,
-    ApiServerMixin, ApiEndpointMixin, ApiServeCmd,   # HTTP API (POC, extra [api])
     CompCmdRender, CompRenderCmdMixin, CompRenderOptMixin,
     OPTIONAL, ZERO_OR_MORE, ONE_OR_MORE, SUPPRESS, RecursiveHelpFormatter,
     ParserNode,
@@ -155,9 +154,6 @@ Views Meta (with view mixins):
         view_cli_options = True | False | ("columns", "format", ...)
         view_sort_columns = ("name",) | "name,-1" | [-1, 1]
         view_sort_mode = "asc" | "desc"
-
-API Meta (with ApiServerMixin): api_host, api_port, api_driver,
-        api_auth_user, api_auth_password, api_docs; api_path on an endpoint.
 
 Config Meta (with XDGConfFileMixin):
         app_name = "myapp"
@@ -353,18 +349,6 @@ stdlib-only; clak.comp.ui.ui_session(ctx) binds it to the dispatch ctx.
 Prompts go to stderr.
 
 WorkDirMixin adds -W/--work-dir (resolved path in ctx.work_dir).
-
-==============================================================================
-HTTP API (POC, extra mrjk.clak[api])
-==============================================================================
-
-class App(ApiServerMixin, Parser):
-    add = Command(Add)                  # Add uses ApiEndpointMixin to opt in
-    serve = Command(ApiServeCmd)        # --host --port --auth-user ...
-
-Opted-in commands are served as POST /path/to/cmd with a JSON body; optional
-basic auth; pluggable drivers (FastAPI first). Experimental: do not assume
-stability.
 
 ==============================================================================
 HOOKS & PLUGINS (advanced)
