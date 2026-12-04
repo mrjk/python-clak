@@ -38,7 +38,6 @@ colors = ["coloredlogs (>=15.0.1,<16.0.0)"]
 config = ["pyyaml (>=6.0,<7.0)"]
 markdown = ["rich (>=14.0.0,<15.0.0)"]
 rst = ["docutils (>=0.21.0,<1.0.0)"]
-api = ["fastapi (>=0.115,<1.0)", "uvicorn (>=0.30,<1.0)"]
 
 [build-system]
 requires = ["uv_build>=0.9.0,<0.14.0"]
@@ -70,9 +69,6 @@ dev = [
     "sh>=2.2.1,<3",
     "rich>=14.0.0,<15",
     "docutils>=0.21.0,<0.22",
-    "fastapi>=0.115,<1",
-    "uvicorn>=0.30,<1",
-    "httpx>=0.27,<1",
     "commitizen>=4.20,<5",
 ]
 docs = [
@@ -133,7 +129,6 @@ max-complexity = 12
 
 [tool.ruff.lint.per-file-ignores]
 "**/__init__.py" = ["F401"]  # re-exports
-"clak/comp/api.py" = ["B008"]  # FastAPI Depends()/Body() idiom
 "tests/features/demo_features/*" = ["W291"]  # trailing space is part of snapshots
 # ARG002: overrides/hooks whose signature is fixed by a base class or protocol
 "clak/comp/{completion,config,inspect,runtime}.py" = ["ARG002"]  # cli_hook__*/cli_run

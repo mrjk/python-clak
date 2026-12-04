@@ -91,7 +91,6 @@ class DataView(ClakView):
     settings_class = DataSettings
     section_kind = "data"
     instance_settings = ("theme",)
-    api_formats = ClakView.api_formats | {"yaml"}
 
     def to_text(self, payload, settings):
         anchors = settings.get("anchors")

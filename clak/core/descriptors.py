@@ -228,9 +228,6 @@ class Argument(ArgParseItem):
       summarized in short ``--help`` and listed by ``--help-all``.
     - ``propagate``: Copy this flag onto descendant parsers (default True).
       Set False to keep it on this parser only.
-    - ``api``: Placement in the HTTP API (see ``clak.comp.api``): ``None``
-      (default rules), ``"path"``, ``"query"``, ``"body"``, or ``False`` (not
-      part of the API). Stored on the argparse action as ``clak_api``.
     """
 
     def with_kwargs(self, **overrides) -> "Argument":
@@ -295,7 +292,6 @@ class Argument(ArgParseItem):
         help_group_title = _help_group_title_from_kwargs(key, kwargs)
         exclusive_key = kwargs.pop("exclusive_group", None)
         kwargs.pop("propagate", None)
-        api = kwargs.pop("api", None)
         advanced = kwargs.pop("help_level", "main") == "advanced"
 
         # Create argument
@@ -309,7 +305,6 @@ class Argument(ArgParseItem):
 
         target = _parser_add_target(parser, help_group_title, exclusive_key)
         action = target.add_argument(*args, **_kwargs_for_add_argument(kwargs, parser))
-        action.clak_api = api
         help_args = getattr(config, "help_args", None)
         if help_args is not None:
             help_args.append(

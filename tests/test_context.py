@@ -157,32 +157,6 @@ def test_cli_parent_is_parent_of_visited_node():
     assert seen["leaf"] is not None and seen["leaf"] is not seen["grp"]
 
 
-def test_cli_execute_seeds_plugins_before_hooks():
-    seen = {}
-
-    class Hooked:
-        def cli_hook__peek(self, instance, ctx, **_):
-            seen["api"] = ctx.plugins.get("api")
-
-    class App(Hooked, Parser):
-        def cli_run(self, ctx, **_):
-            return None
-
-    app = App(parse=False)
-    seed = {"api": {"method": "GET"}}
-    app.cli_execute(args=app.parse_args([]).__dict__, plugins=seed)
-    assert seen["api"] == {"method": "GET"}
-    assert app.ctx.plugins is not seed
-
-
-def test_clak_error_status():
-    from clak.exception import ClakParseError, ClakUserError
-
-    assert ClakUserError("x").status is None
-    assert ClakUserError("x", status=409).status == 409
-    assert ClakParseError("x", status=422).status == 422
-
-
 def test_plain_command_does_not_import_views():
     """A command without a view must not pull in the clak.views package."""
     import subprocess

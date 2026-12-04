@@ -1,4 +1,4 @@
-"""``ClakView.to_data``: the machine output shared by json/yaml, envelopes and the API."""
+"""``ClakView.to_data``: the machine output shared by json/yaml and envelopes."""
 
 import json
 
@@ -90,11 +90,3 @@ def test_composite_scope_first_and_all():
         view.to_string(format="json", format_scope="all", columns="name")
     )
     assert dumped == every
-
-
-def test_api_formats():
-    assert ClakView.api_formats == {"json", "view"}
-    assert ListView.api_formats == {"json", "view", "yaml", "csv"}
-    assert DataView.api_formats == {"json", "view", "yaml"}
-    assert MarkdownView.api_formats == {"json", "view", "raw"}
-    assert RawView.api_formats == {"json", "view"}

@@ -139,7 +139,6 @@ class CompRenderOptMixin(CompRenderMixin, MixinBase):
         "--completion",
         action="store_true",
         help="output code for the specified shell",
-        api=False,
     )
 
     def cli_run(self, ctx, **kwargs):

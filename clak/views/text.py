@@ -202,7 +202,6 @@ class _MarkupView(_TextSectionMixin, ClakView):
     """Markup source rendered for the terminal, or raw with ``format=raw``."""
 
     settings_class = MarkupSettings
-    api_formats = ClakView.api_formats | {"raw"}
 
     def to_data(self, payload, settings):  # noqa: ARG002 - view protocol
         return _as_text(payload)

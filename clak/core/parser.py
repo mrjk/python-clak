@@ -522,7 +522,7 @@ class ParserNode(Node):
         )
 
         # A parser default, not an Argument: an Argument would register a
-        # hidden ``--__cli_self__`` flag that argv (or an API body) could set.
+        # hidden ``--__cli_self__`` flag that argv could set.
         self.parser.set_defaults(__cli_self__=self)
 
         ancestor_dests, ancestor_strings = self._ancestor_flag_index()

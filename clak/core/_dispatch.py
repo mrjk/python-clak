@@ -155,14 +155,12 @@ class Dispatcher:
         self,
         args: dict[str, Any] | None = None,
         settings: ClakSettings | None = None,
-        plugins: dict[str, Any] | None = None,
     ) -> Any:
         """Execute the command with given arguments.
 
         Args:
             args: Arguments to parse
             settings: Process settings (defaults to ``ClakSettings.current()``)
-            plugins: Initial ``ctx.plugins`` (copied), set before any hook runs
 
         Raises:
             ClakParseError: If argument parsing fails
@@ -217,7 +215,6 @@ class Dispatcher:
             args=CliArgs(**args),
             runtime=detect_runtime(narrow_width=narrow_width),
             settings=settings,
-            plugins=dict(plugins or {}),
         )
         self.ctx = ctx
 

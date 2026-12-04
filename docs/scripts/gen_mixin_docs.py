@@ -51,7 +51,6 @@ CATEGORY_BY_MODULE = {
     "clak.comp.inspect": "options",
     "clak.comp.completion": "options",
     "clak.comp.help": "options",
-    "clak.comp.api": "options",
 }
 
 # Categories rendered as one page per family (others: a single page).
@@ -65,7 +64,6 @@ FAMILIES = {
     "clak.comp.runtime": "Runtime",
     "clak.comp.inspect": "Inspect",
     "clak.comp.help": "Help",
-    "clak.comp.api": "API",
 }
 
 USERS = [

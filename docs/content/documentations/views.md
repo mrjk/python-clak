@@ -458,8 +458,7 @@ Everything that exports structured data goes through it:
 
 - the CLI's `--format json` / `yaml` on table views;
 - the `--format-scope all` envelope of a `CompositeView` (each section's
-  `data`);
-- the [HTTP API](api.md#responses-come-from-the-view) response.
+  `data`).
 
 So a command exports the same data everywhere.
 

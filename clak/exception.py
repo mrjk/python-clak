@@ -2,22 +2,15 @@
 
 
 class ClakError(Exception):
-    """Base clak error.
-
-    ``status`` is the HTTP status the API answers with (``None``: the API
-    picks one, 400 for user errors).
-    """
+    "Argument error"
 
     rc = 99
     advice = None
     message = None
-    status = None
 
-    def __init__(self, message=None, advice=None, status=None):
+    def __init__(self, message=None, advice=None):
         self.message = message
         self.advice = advice
-        if status is not None:
-            self.status = status
         super().__init__(message)
 
 
@@ -37,22 +30,15 @@ class ClakParseError(ClakUserError):
 
     rc = 2
 
-    def __init__(self, message=None, advice=None, parser=None, status=None):
+    def __init__(self, message=None, advice=None, parser=None):
         self.parser = parser
-        super().__init__(message, advice, status=status)
+        super().__init__(message, advice)
 
 
 class ClakExitError(ClakUserError):
     "Raised when there is a exit"
 
     rc = 4
-
-
-class ApiError(ClakUserError):
-    """Answer an HTTP API request with *status* (a user error on the CLI)."""
-
-    def __init__(self, status: int, message: str, advice=None):
-        super().__init__(message, advice, status=status)
 
 
 # Application errors

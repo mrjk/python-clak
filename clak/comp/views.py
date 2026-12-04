@@ -112,7 +112,6 @@ class ViewOption:
             default=None,
             option_group=_OUTPUT_OPTIONS_GROUP,
             help=self.help,
-            api="view",  # always a query parameter shaping the response
             **self.arg_kwargs,
         )
 

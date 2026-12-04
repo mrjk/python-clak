@@ -114,12 +114,7 @@ class ClakView:
     # Data output
     # ==============================
     # ``to_text`` renders for people, ``to_data`` exports for machines: the
-    # CLI's json/yaml dumps, composite envelopes and the HTTP API use it.
-
-    # Response formats the HTTP API may answer with this view (see
-    # ``clak.comp.api``): ``json`` / ``yaml`` dump ``to_data``, ``view`` is
-    # ``to_text``, ``csv`` and ``raw`` are the matching ``format`` setting.
-    api_formats = frozenset({"json", "view"})
+    # CLI's json/yaml dumps and composite envelopes use it.
 
     def to_data(self, payload, settings: dict):
         """Plain JSON-able data for *payload* (default: the payload unchanged)."""

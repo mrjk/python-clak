@@ -11,6 +11,5 @@ nav:
           - comp/config.md
           - comp/inspect.md
           - comp/runtime.md
-          - comp/api.md
   - ai
   - architecture

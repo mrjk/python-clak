@@ -9,25 +9,11 @@
   `("CLAK",)`) lets an app read `MYAPP_*`, `CLAK_*` or both, by priority.
   See `documentations/environment.md`.
 - `InspectMixin` (alias `ClakInspect`): `--cli-inspect[=env|mixins|tree|runtime|all]`.
-- HTTP API as a REST layer (see `documentations/api.md`): method mixins
-  (`ApiGetMixin`, `ApiPostMixin`, `ApiPutMixin`, `ApiPatchMixin`,
-  `ApiDeleteMixin`), path / query / body parameters (`Argument(api=...)`,
-  `Meta.api_params`, `Meta.api_exclude`, `Meta.api_path` templates),
-  `Meta.api_expose`, `Meta.api_method`, `Meta.api_prefix`, `Meta.api_status`,
-  responses from the command's view with `Accept` / `?format=` negotiation,
-  OpenAPI parameters, and `ctx.plugins["api"]` during a request.
 - Views: `ClakView.to_data()` / `to_data_view()` export plain data for
-  machines; `--format json|yaml`, composite envelopes and the HTTP API use it.
-- `ClakUserError(..., status=...)` and `ApiError` set the HTTP status of an
-  API error; both are exported from `clak`.
+  machines; `--format json|yaml` and composite envelopes use it.
 
 ### Changed
 
-- HTTP API (breaking, it was a proof of concept): exposed commands default to
-  `GET` (use `ApiPostMixin` for POST), parameters can be in the path or the
-  query, and drivers call `api_decode()` then `api_call()`, which returns an
-  `ApiResponse`. Clak's own flags (logging, runtime, config paths, ...) are
-  declared `api=False` and are not API parameters.
 - `ClakContext` now declares `work_dir`, `config`, `interactive` and
   `assume_yes` (default `None`). They are always present in
   `ctx.as_kwargs()`, so every `cli_group(**kwargs)` receives them.
@@ -38,6 +24,12 @@
   with `expand_keys=False`.
 - Removed the unused `format_show_payload` / `format_list_payload`.
 
+### Removed
+
+- The experimental HTTP API added in v0.7.0a2 (`ApiServerMixin`,
+  `ApiEndpointMixin`, `ApiServeCmd`, the `Api*Mixin` method mixins, the `api`
+  extra) is removed. It was not mature enough to ship.
+
 ### Fixed
 
 - `ChoicePrompt` no longer raises `AttributeError` when answered with an
@@ -45,11 +37,8 @@
 - `Command(X, help_flags=False)` no longer crashes with `TypeError`: the
   Clak-only `help_flags` kwarg is no longer passed to argparse.
 - The internal `__cli_self__` is now a parser default instead of a hidden
-  `--__cli_self__` flag, so argv (or an API body) can no longer replace the
+  `--__cli_self__` flag, so argv can no longer replace the
   dispatched command and crash dispatch.
-- API: request bodies can no longer set internal dests (`__cli_self__`,
-  `__cli_cmd__N`, reported as unknown arguments) or `conf_file` (rejected
-  like `work_dir`).
 - `ctx.runtime.parent_exe` falls back to the parent's argv[0] when
   `/proc/<pid>/exe` is missing or unreadable (e.g. macOS), so `from_shell`
   works there; it used to hold the `/proc` path itself.

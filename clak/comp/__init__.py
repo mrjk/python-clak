@@ -11,8 +11,6 @@ This module provides core component mixins for extending parser functionality:
 - InspectMixin (ClakInspect): Adds --cli-inspect (env vars, mixins, tree, runtime)
 - LoggingOptMixin: Adds structured logging configuration
 - RuntimeOptMixin: Adds --interactive/--no-input/--yes runtime flags
-- ApiServerMixin / ApiEndpointMixin / ApiServeCmd: Serve commands over HTTP (extra: api);
-  ApiGetMixin / ApiPostMixin / ApiPutMixin / ApiPatchMixin / ApiDeleteMixin set the method
 - LongHelpMixin: -h prints the short help, --help the full one
 - RichHelpMixin: Optional re-opt-in for Rich-colored --help after a parent opt-out
 - Show/List/Pprint/Raw/Markdown/Rst/Data/CompositeViewMixin: Auto CLI views + options
@@ -25,16 +23,6 @@ mixins provide XDG paths, config loading, and logging setup.
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from clak.comp.api import (
-        ApiDeleteMixin,
-        ApiEndpointMixin,
-        ApiGetMixin,
-        ApiPatchMixin,
-        ApiPostMixin,
-        ApiPutMixin,
-        ApiServeCmd,
-        ApiServerMixin,
-    )
     from clak.comp.completion import (
         CompCmdRender,
         CompRenderCmdMixin,
@@ -65,14 +53,6 @@ if TYPE_CHECKING:
 
 
 _LAZY_EXPORTS = {
-    "ApiDeleteMixin": "clak.comp.api",
-    "ApiEndpointMixin": "clak.comp.api",
-    "ApiGetMixin": "clak.comp.api",
-    "ApiPatchMixin": "clak.comp.api",
-    "ApiPostMixin": "clak.comp.api",
-    "ApiPutMixin": "clak.comp.api",
-    "ApiServeCmd": "clak.comp.api",
-    "ApiServerMixin": "clak.comp.api",
     "CompCmdRender": "clak.comp.completion",
     "CompRenderCmdMixin": "clak.comp.completion",
     "CompRenderOptMixin": "clak.comp.completion",

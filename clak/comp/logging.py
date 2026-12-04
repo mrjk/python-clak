@@ -259,7 +259,6 @@ class LoggingOptMixin(MixinBase):
         action="count",
         default=0,
         help="Increase verbosity level (-v, -vv, -vvv, -vvvv)",
-        api=False,
     )
 
     log_format = Argument(
@@ -267,7 +266,6 @@ class LoggingOptMixin(MixinBase):
         choices=list(LOG_FORMATTERS),
         help="Set log formatter",
         default="default",
-        api=False,
     )
 
     app_trace_mode = Argument(
@@ -275,7 +273,6 @@ class LoggingOptMixin(MixinBase):
         default=False,
         action=argparse.BooleanOptionalAction,
         help="Enable trace logging on errors",
-        api=False,
     )
 
     log_colors = Argument(
@@ -286,7 +283,6 @@ class LoggingOptMixin(MixinBase):
             "Enable colored logs (default: on for TTY; "
             "override with {log_colors_env} or this flag)"
         ),
-        api=False,
     )
 
     # Meta settings
@@ -431,8 +427,7 @@ class LoggingOptMixin(MixinBase):
         "Configure logging once (first node), then bind a logger to *instance*"
 
         logger.debug("Load Logging hook for %s", instance)
-        # An HTTP API request leaves the server's logging alone.
-        if ctx.cli_first and not ctx.plugins.get("api"):
+        if ctx.cli_first:
             self._configure_logging(instance, ctx)
         self._bind_logger(instance, ctx)
 

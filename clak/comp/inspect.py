@@ -156,7 +156,6 @@ class InspectMixin:
         metavar="WHAT",
         default=None,
         help=f"Show app internals ({', '.join(INSPECT_CHOICES)}) and exit",
-        api=False,
     )
 
     def cli_hook__inspect(self, instance, ctx, **_):

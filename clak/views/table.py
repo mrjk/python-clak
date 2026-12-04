@@ -20,7 +20,6 @@ class TableView(ClakView):
     settings_class = TableSettings
     kind: Kind = "list"  # "list" or "one"; set by Show/List
     tabular = True
-    api_formats = ClakView.api_formats | {"yaml", "csv"}
     # Forwarded to every table section / to the primary section only.
     section_all_keys = frozenset({"yaml_cells"})
     section_primary_keys = frozenset(

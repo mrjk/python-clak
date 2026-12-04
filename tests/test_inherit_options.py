@@ -335,22 +335,3 @@ def test_intermixed_inherited_flag_among_positionals():
     assert args.pattern == "foo"
     assert args.verbose is True
     assert args.files == ["bar"]
-
-
-def test_api_placement_is_kept_on_actions_and_propagated_copies():
-    class Leaf(Parser):
-        name = Arg("name", api="query")
-
-        def cli_run(self, **_):
-            return None
-
-    class App(Parser):
-        org = Opt("--org")
-        secret = Opt("--secret", api=False)
-        leaf = Command(Leaf)
-
-    app = App(parse=False)
-    actions = {a.dest: a for a in app["leaf"].parser._actions}
-    assert actions["name"].clak_api == "query"
-    assert actions["org"].clak_api is None
-    assert actions["secret"].clak_api is False
