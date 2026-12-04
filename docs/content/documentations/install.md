@@ -49,7 +49,9 @@ pip install git+https://github.com/mrjk/python-clak.git
 
 ### Colors
 
-Colored log output for `LoggingOptMixin` (via `coloredlogs`):
+Colored output: log lines for `LoggingOptMixin` (via `coloredlogs`), and
+colored `--help` and rich highlighting (via `rich`). The `colors` extra installs
+both packages:
 
 ```bash
 pip install 'mrjk.clak[colors]'
@@ -74,14 +76,25 @@ JSON config files and `--format json` / `csv` work without extras (stdlib).
 ### Markdown / RST views
 
 Terminal rendering for `MarkdownView` needs `rich`; `RstView` needs `docutils`.
-`--format raw` needs no extra package. The same `rich` extra colors
-`--help` and CompositeView section titles.
+`--format raw` needs no extra package. Colored `--help` and CompositeView
+section titles also need `rich`: use `mrjk.clak[colors]` to get them together
+with colored logs.
 
 ```bash
 pip install 'mrjk.clak[markdown]'
 pip install 'mrjk.clak[rst]'
 ```
 
+
+### Bundles
+
+- `mrjk.clak[extra]`: `markdown` + `rst` + `config` (rich, docutils, PyYAML).
+- `mrjk.clak[full]`: `extra` + `colors` (everything, including coloredlogs).
+
+```bash
+pip install 'mrjk.clak[extra]'
+pip install 'mrjk.clak[full]'
+```
 
 ## Shell completion helper
 

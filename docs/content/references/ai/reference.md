@@ -267,7 +267,7 @@ class App(Parser):
         help_description = "Hello [bold]World[/bold]"  # markup when color on
         help_epilog = "..."
 
-No CLI flags. Needs mrjk.clak[markdown] (rich). Color: TTY stdout, NO_COLOR,
+No CLI flags. Needs mrjk.clak[colors] (rich; [markdown] also works). Color: TTY stdout, NO_COLOR,
 CLAK_COLORS, CLAK_COLOR_BACKEND. Missing rich / none / NO_COLOR / non-TTY =
 plain RecursiveHelpFormatter layout. Opt out:
     class Meta:

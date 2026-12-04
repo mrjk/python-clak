@@ -37,7 +37,9 @@ Removed aliases: ArgumentParser, SubCommand, Cmd.
 ## Install
 
 pip install mrjk.clak
-# optional: mrjk.clak[colors]  (coloredlogs)
+# optional: mrjk.clak[colors]  (coloredlogs + rich: colored logs and --help)
+# optional: mrjk.clak[extra]  (markdown + rst + config)
+# optional: mrjk.clak[full]  (extra + colors)
 # optional: mrjk.clak[config]  (PyYAML for YAML config / --format yaml)
 # optional: mrjk.clak[markdown]  (rich for MarkdownView)
 # optional: mrjk.clak[rst]  (docutils for RstView)
@@ -111,7 +113,7 @@ class Meta:
 | Tables / json/csv/yaml from return value | ListViewMixin / ShowViewMixin / PprintViewMixin / DataViewMixin |
 | Plain / markdown / rst text | RawViewMixin / MarkdownViewMixin / RstViewMixin |
 | Primary table + extras | CompositeViewMixin + return CompositeView(...) |
-| Colored --help | default when Rich + TTY (mrjk.clak[markdown]); opt out Meta.help_formatter = RecursiveHelpFormatter |
+| Colored --help | default when Rich + TTY (mrjk.clak[colors]); opt out Meta.help_formatter = RecursiveHelpFormatter |
 | Short --help (default) / full help | --help-all, --help-<topic>; LongHelpMixin: -h short, --help full |
 | Nested --help listing | Meta.help_subcommands = "all" (default) or "top"; Meta.help_hide_parent = True (default) hides parent path |
 | -v logging + self.logger | LoggingOptMixin |
@@ -124,7 +126,7 @@ Views: return data from cli_run; mixin prints it.
 Logging: configure Meta.log_levels as cumulative tiers of "LEVEL|logger".
 Config: JSON always; YAML needs mrjk.clak[config]. Not merged into args.
 MarkdownView needs mrjk.clak[markdown]; RstView needs mrjk.clak[rst].
-Colored --help uses the same markdown extra (TTY; opt out RecursiveHelpFormatter).
+Colored --help needs rich: mrjk.clak[colors] (or [markdown]) (TTY; opt out RecursiveHelpFormatter).
 Completion: generates argcomplete shellcode; runtime autocomplete during parse is not fully wired yet.
 
 ## Anti-patterns (do not generate)

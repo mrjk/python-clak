@@ -15,7 +15,7 @@ class App(Parser):
         return None
 ```
 
-Needs `pip install 'mrjk.clak[markdown]'` (Rich). Missing Rich, a non-TTY
+Needs `pip install 'mrjk.clak[colors]'` (Rich; `mrjk.clak[markdown]` also works). Missing Rich, a non-TTY
 stdout, `NO_COLOR`, `CLAK_COLORS=0`, or `CLAK_COLOR_BACKEND=none` keep the
 same plain text as `RecursiveHelpFormatter`.
 

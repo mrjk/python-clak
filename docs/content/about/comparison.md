@@ -42,7 +42,7 @@ flowchart LR
    `add_argument(...)`. There is no new option DSL.
 4. **Light core, optional batteries.** Views, logging, XDG config, Rich help,
    and completion scripts are mixins or extras. Install `colors`, `config`,
-   `markdown`, or `rst` only when you need them.
+   `markdown`, `rst`, `extra`, or `full` only when you need them.
 5. **Cliff-style output without Cliff.** Return data from `cli_run`;
    `ShowViewMixin` / `ListViewMixin` render tables or
    `--format json|yaml|csv`. Suited to ops tools that need both human tables

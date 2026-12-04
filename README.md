@@ -24,7 +24,7 @@ PyPI: [mrjk.clak](https://pypi.org/project/mrjk.clak/)
 - **Argparse-native** — same argument syntax as `add_argument()` / subparsers
 - **Nested commands** — git-like trees with inheritance and a command overview in `--help`
 - **Optional components** — views, logging, XDG config, shell-completion script generation
-- Light core; extras only when you need them (`colors`, `config`, `markdown`, `rst`)
+- Light core; extras only when you need them (`colors`, `config`, `markdown`, `rst`, `extra`, `full`)
 
 ## Requirements
 
@@ -48,10 +48,12 @@ uv add mrjk.clak
 Optional:
 
 ```bash
-pip install 'mrjk.clak[colors]'   # coloredlogs for LoggingOptMixin
+pip install 'mrjk.clak[colors]'   # coloredlogs + rich: colored logs and --help
 pip install 'mrjk.clak[config]'   # PyYAML for YAML config / --format yaml
-pip install 'mrjk.clak[markdown]' # rich for MarkdownView and colored --help
+pip install 'mrjk.clak[markdown]' # rich for MarkdownView
 pip install 'mrjk.clak[rst]'      # docutils for RstView
+pip install 'mrjk.clak[extra]'    # markdown + rst + config (rich, docutils, PyYAML)
+pip install 'mrjk.clak[full]'     # extra + colors (everything)
 ```
 
 ## Quick start

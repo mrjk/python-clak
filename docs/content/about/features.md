@@ -54,7 +54,7 @@ Mix in only what you need:
   (`Meta.help_subcommands = "all"`, parent path hidden unless
   `Meta.help_hide_parent = False`; `"top"` for immediate children only).
 - Colored `--help` by default when Rich is installed and stdout is a TTY
-  (`mrjk.clak[markdown]`). Markup in `help_description` / `help_epilog` when
+  (`mrjk.clak[colors]`). Markup in `help_description` / `help_epilog` when
   color is on. Opt out: `Meta.help_formatter = RecursiveHelpFormatter`.
   Guide: [Colored help](../documentations/help.md).
 - Named help groups: `Argument(..., option_group="Title")` or
@@ -77,7 +77,7 @@ Mix in only what you need:
   `--format view|raw`. Data uses `--format json|yaml` (auto yaml/json),
   `--compact`, `--color`, `--anchors`. Composite uses `--format-scope
   first|all` for multi-section machine export.
-- Markdown/data color: `mrjk.clak[markdown]`; YAML: `mrjk.clak[config]`;
+- Markdown/data color: `mrjk.clak[colors]` (rich; `mrjk.clak[markdown]` alone also works); YAML: `mrjk.clak[config]`;
   RST: `mrjk.clak[rst]`.
 - Guide: [Views](../documentations/views.md).
 

@@ -20,8 +20,9 @@ These are the current **star features** — each has user documentation:
 | Shell completion script generation (`CompCmdRender`) | [Completion](../documentations/completion.md) |
 | Runtime / facts (`ctx.runtime`, `ctx.facts`) | [Runtime](../documentations/runtime.md) |
 
-Optional extras: `mrjk.clak[colors]` (coloredlogs), `mrjk.clak[config]` (PyYAML),
-`mrjk.clak[markdown]` (rich), `mrjk.clak[rst]` (docutils).
+Optional extras: `mrjk.clak[colors]` (coloredlogs + rich), `mrjk.clak[config]` (PyYAML),
+`mrjk.clak[markdown]` (rich), `mrjk.clak[rst]` (docutils), `mrjk.clak[extra]`
+(markdown + rst + config), `mrjk.clak[full]` (all).
 
 ## Planned
 

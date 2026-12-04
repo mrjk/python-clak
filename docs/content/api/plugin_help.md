@@ -18,7 +18,7 @@ class App(Parser):
 ```
 
 No CLI flags. Color follows TTY stdout, `NO_COLOR`, `CLAK_COLORS`, and
-`CLAK_COLOR_BACKEND`. Install Rich with `pip install 'mrjk.clak[markdown]'`.
+`CLAK_COLOR_BACKEND`. Install Rich with `pip install 'mrjk.clak[colors]'` (or `[markdown]`).
 
 ::: clak.comp.help
     options:

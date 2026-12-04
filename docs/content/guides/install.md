@@ -25,7 +25,7 @@ uv add mrjk.clak
 For more options (git install, extras), see the
 [detailed installation](../documentations/install.md) page.
 
-Optional colored logs:
+Optional colored logs and colored `--help` (coloredlogs + rich):
 
 ```bash
 pip install 'mrjk.clak[colors]'
@@ -37,7 +37,7 @@ Optional YAML config / `--format yaml`:
 pip install 'mrjk.clak[config]'
 ```
 
-Optional markdown / RST terminal rendering (also colors `--help`):
+Optional markdown / RST terminal rendering:
 
 ```bash
 pip install 'mrjk.clak[markdown]'

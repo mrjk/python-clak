@@ -537,6 +537,6 @@ Syntax theme (no CLI flag; shared with MarkdownView code fences):
 `CLAK_SYNTAX_THEME` > `ansi_dark`. Invalid names fail via rich/Pygments.
 Color is foreground-only; the terminal background is left as-is.
 
-Extras: `mrjk.clak[config]` for YAML, `mrjk.clak[markdown]` for rich colors.
+Extras: `mrjk.clak[config]` for YAML, `mrjk.clak[colors]` for rich colors (or `mrjk.clak[markdown]` for rich alone).
 
 API details: [Views component](../api/plugin_views.md).
