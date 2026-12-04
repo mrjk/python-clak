@@ -1,6 +1,6 @@
 [project]
 name = "mrjk.clak"
-version = "0.7.0a3"
+version = "0.7.0a4"
 description = "Command Line avec Klass"
 authors = [
     {name = "mrjk", email = "mrjk.78@gmail.com"}
